@@ -20,6 +20,8 @@ struct SettingsView: View {
                 header
                 ScrollView(showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 14) {
+                        sectionTitle("Интерфейс")
+                        desktopLayoutRow
                         sectionTitle("Цвет интерфейса")
                         themeGrid
                         sectionTitle("Поисковая система")
@@ -177,13 +179,33 @@ struct SettingsView: View {
         .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(theme.card))
     }
 
+    private var desktopLayoutRow: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Версия для ПК (как на компьютере)")
+                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                    .foregroundColor(theme.text)
+                Text("Весь интерфейс как на ПК: вкладки и адресная строка сверху, окна как в десктопном браузере. Телефон поворачивается горизонтально.")
+                    .font(.system(size: 12, weight: .medium, design: .rounded))
+                    .foregroundColor(theme.dim)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 8)
+            Toggle("", isOn: Binding(get: { engine.settings.desktopLayout }, set: { engine.setDesktopLayout($0) }))
+                .labelsHidden()
+                .tint(theme.accent)
+        }
+        .padding(14)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(theme.card))
+    }
+
     private var desktopRow: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
-                Text("Версия для ПК")
+                Text("Версия для ПК для сайтов")
                     .font(.system(size: 15, weight: .semibold, design: .rounded))
                     .foregroundColor(theme.text)
-                Text("Сайты открываются в полной версии, как в десктопном Клевере")
+                Text("Сайты открываются в полной версии (User-Agent как на компьютере)")
                     .font(.system(size: 12, weight: .medium, design: .rounded))
                     .foregroundColor(theme.dim)
                     .fixedSize(horizontal: false, vertical: true)

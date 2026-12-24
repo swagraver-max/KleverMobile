@@ -30,6 +30,7 @@ final class BrowserEngine: NSObject, ObservableObject {
         super.init()
         try? FileManager.default.createDirectory(at: downloadsDir, withIntermediateDirectories: true)
         loadState()
+        OrientationController.desktop = settings.desktopLayout
         if tabs.isEmpty {
             let tab = BrowserTab()
             tabs = [tab]
@@ -314,12 +315,24 @@ final class BrowserEngine: NSObject, ObservableObject {
 
     func setDesktopSite(_ enabled: Bool) {
         settings.desktopSite = enabled
-        let userAgent = enabled ? BrowserEngine.desktopUserAgent : nil
+        applyUserAgent(enabled)
+        persist()
+    }
+
+    func setDesktopLayout(_ enabled: Bool) {
+        settings.desktopLayout = enabled
+        settings.desktopSite = enabled
+        applyUserAgent(enabled)
+        OrientationController.update(desktop: enabled, rotate: true)
+        persist()
+    }
+
+    private func applyUserAgent(_ desktop: Bool) {
+        let userAgent = desktop ? BrowserEngine.desktopUserAgent : nil
         for webView in webViews.values { webView.customUserAgent = userAgent }
         if let tab = activeTab, !tab.urlString.isEmpty, let webView = webViews[tab.id] {
             webView.reload()
         }
-        persist()
     }
 
     // MARK: - Bookmarks / history / downloads

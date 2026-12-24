@@ -165,6 +165,24 @@ struct KleverSettings: Codable, Equatable {
     var theme: KleverTheme = .violet
     var searchEngine: SearchEngine = .google
     var desktopSite: Bool = false
+    var desktopLayout: Bool = false
+
+    enum CodingKeys: String, CodingKey {
+        case theme
+        case searchEngine
+        case desktopSite
+        case desktopLayout
+    }
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        theme = try container.decodeIfPresent(KleverTheme.self, forKey: .theme) ?? .violet
+        searchEngine = try container.decodeIfPresent(SearchEngine.self, forKey: .searchEngine) ?? .google
+        desktopSite = try container.decodeIfPresent(Bool.self, forKey: .desktopSite) ?? false
+        desktopLayout = try container.decodeIfPresent(Bool.self, forKey: .desktopLayout) ?? false
+    }
 }
 
 struct PersistedState: Codable {

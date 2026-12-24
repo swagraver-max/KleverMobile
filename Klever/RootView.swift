@@ -24,7 +24,9 @@ struct RootView: View {
             )
             .ignoresSafeArea()
 
-            if let tab = engine.activeTab {
+            if engine.settings.desktopLayout {
+                DesktopBrowserView(theme: theme, onOpenAddress: { open(.address) })
+            } else if let tab = engine.activeTab {
                 ZStack {
                     WebContainerView(engine: engine, tabID: tab.id)
                         .opacity(tab.urlString.isEmpty ? 0 : 1)
@@ -68,17 +70,28 @@ struct RootView: View {
                         SettingsView(theme: theme, screen: $screen)
                     }
                 }
-                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .modifier(OverlayPresenter(desktop: engine.settings.desktopLayout, theme: theme))
+                .transition(overlayTransition)
                 .zIndex(5)
             }
         }
         .preferredColorScheme(.dark)
         .animation(.easeInOut(duration: 0.2), value: screen)
+        .animation(.easeInOut(duration: 0.25), value: engine.settings.desktopLayout)
+        .onAppear {
+            OrientationController.update(desktop: engine.settings.desktopLayout, rotate: engine.settings.desktopLayout)
+        }
         .onOpenURL { url in
             if let tab = engine.activeTab, let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" {
                 engine.navigate(tabID: tab.id, to: url.absoluteString)
             }
         }
+    }
+
+    private var overlayTransition: AnyTransition {
+        engine.settings.desktopLayout
+            ? AnyTransition.opacity
+            : AnyTransition.move(edge: .bottom).combined(with: .opacity)
     }
 
     private func open(_ value: KleverScreen) {
@@ -146,6 +159,24 @@ struct BottomDock: View {
             )
             .frame(maxWidth: .infinity)
 
+            Button {
+                engine.setDesktopLayout(true)
+            } label: {
+                Text("(ПК)")
+                    .font(.system(size: 12, weight: .bold, design: .rounded))
+                    .foregroundColor(theme.accent)
+                    .frame(width: 44, height: 44)
+                    .background(
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .fill(theme.card.opacity(0.96))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                    .stroke(theme.accent.opacity(0.28), lineWidth: 1)
+                            )
+                    )
+            }
+            .buttonStyle(.plain)
+
             Button(action: onOpenTabs) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
@@ -197,5 +228,30 @@ struct BottomDock: View {
     private var reloadIcon: String {
         if tab.urlString.isEmpty { return "arrow.clockwise" }
         return tab.isLoading ? "xmark" : "arrow.clockwise"
+    }
+}
+
+struct OverlayPresenter: ViewModifier {
+    let desktop: Bool
+    let theme: KleverTheme
+
+    func body(content: Content) -> some View {
+        if desktop {
+            ZStack {
+                Color.black.opacity(0.5).ignoresSafeArea()
+                content
+                    .frame(maxWidth: 820, maxHeight: .infinity)
+                    .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 22, style: .continuous)
+                            .stroke(theme.accent.opacity(0.35), lineWidth: 1)
+                    )
+                    .shadow(color: .black.opacity(0.45), radius: 26, x: 0, y: 12)
+                    .padding(.horizontal, 26)
+                    .padding(.vertical, 14)
+            }
+        } else {
+            content
+        }
     }
 }
