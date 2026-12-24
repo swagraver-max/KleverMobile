@@ -2,6 +2,8 @@
 
 Мобильная версия браузера **«Клевер»** для iOS (iPhone/iPad) с полностью новым интерфейсом.
 
+Текущая версия: **1.0.0 beta**
+
 Оригинальный десктопный «Клевер» (Electron/Chromium для Windows) создан **swagraver-max**: https://github.com/swagraver-max/klever
 
 ## Что это

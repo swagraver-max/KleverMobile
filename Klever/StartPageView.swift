@@ -263,7 +263,7 @@ struct StartPageView: View {
 
     private var footer: some View {
         VStack(spacing: 4) {
-            Text("Клевер для iPhone • версия 1.0")
+            Text("Клевер для iPhone • версия 1.0.0 beta")
                 .font(.system(size: 12, weight: .semibold, design: .rounded))
                 .foregroundColor(theme.dim)
             Text("Оригинальный Клевер создан swagraver-max")
