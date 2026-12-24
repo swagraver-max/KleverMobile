@@ -174,9 +174,9 @@ struct StartPageView: View {
                 .foregroundColor(theme.dim)
                 .kerning(1.2)
             VStack(spacing: 0) {
-                ForEach(Array(recentHistory.enumerated()), id: \.element.id) { pair in
+                ForEach(recentHistory) { entry in
                     Button {
-                        open(url: pair.element.url)
+                        open(url: entry.url)
                     } label: {
                         HStack(spacing: 12) {
                             Image(systemName: "clock.fill")
@@ -188,11 +188,11 @@ struct StartPageView: View {
                                         .fill(theme.accent.opacity(0.14))
                                 )
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(pair.element.displayTitle)
+                                Text(entry.displayTitle)
                                     .font(.system(size: 14, weight: .semibold, design: .rounded))
                                     .foregroundColor(theme.text)
                                     .lineLimit(1)
-                                Text(pair.element.host)
+                                Text(entry.host)
                                     .font(.system(size: 12, weight: .medium, design: .rounded))
                                     .foregroundColor(theme.dim)
                                     .lineLimit(1)
@@ -207,11 +207,9 @@ struct StartPageView: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    if pair.offset < recentHistory.count - 1 {
-                        Divider()
-                            .background(theme.accent.opacity(0.1))
-                            .padding(.leading, 56)
-                    }
+                    Divider()
+                        .background(theme.accent.opacity(0.1))
+                        .padding(.leading, 56)
                 }
             }
             .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(theme.card.opacity(0.85)))
