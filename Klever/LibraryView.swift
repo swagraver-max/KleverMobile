@@ -1,9 +1,11 @@
 import SwiftUI
+import UIKit
 
 enum LibrarySection: String, CaseIterable, Identifiable {
     case history = "История"
     case bookmarks = "Закладки"
     case downloads = "Загрузки"
+    case passwords = "Пароли"
 
     var id: String { rawValue }
 }
@@ -12,8 +14,10 @@ struct LibraryView: View {
     @EnvironmentObject var engine: BrowserEngine
     let theme: KleverTheme
     @Binding var screen: KleverScreen?
+    @StateObject private var passwordStore = PasswordStore()
     @State private var section: LibrarySection = .history
     @State private var confirmClearHistory = false
+    @State private var showAddPassword = false
 
     var body: some View {
         ZStack {
@@ -37,6 +41,8 @@ struct LibraryView: View {
                             bookmarksContent
                         case .downloads:
                             downloadsContent
+                        case .passwords:
+                            passwordsContent
                         }
                     }
                     .padding(.horizontal, 16)
@@ -50,6 +56,11 @@ struct LibraryView: View {
                 engine.clearHistory()
             }
             Button("Отмена", role: .cancel) { }
+        }
+        .sheet(isPresented: $showAddPassword) {
+            AddPasswordSheet(theme: theme) { site, login, password in
+                passwordStore.add(site: site, login: login, password: password)
+            }
         }
     }
 
@@ -90,7 +101,7 @@ struct LibraryView: View {
                     section = item
                 } label: {
                     Text(item.rawValue)
-                        .font(.system(size: 14, weight: .semibold, design: .rounded))
+                        .font(.system(size: 13, weight: .semibold, design: .rounded))
                         .foregroundColor(section == item ? theme.ink : theme.dim)
                         .frame(maxWidth: .infinity)
                         .frame(height: 36)
@@ -184,6 +195,83 @@ struct LibraryView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.top, 4)
         }
+    }
+
+    @ViewBuilder
+    private var passwordsContent: some View {
+        if passwordStore.items.isEmpty {
+            emptyState(
+                icon: "key.fill",
+                title: "Паролей пока нет",
+                subtitle: "Сохраняйте логины и пароли от сайтов. Они хранятся только на этом iPhone в защищённом хранилище Keychain."
+            )
+        } else {
+            ForEach(passwordStore.items) { item in
+                passwordRow(item)
+            }
+        }
+        Button {
+            showAddPassword = true
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "plus")
+                Text("Добавить пароль")
+            }
+            .font(.system(size: 14, weight: .semibold, design: .rounded))
+            .foregroundColor(theme.ink)
+            .frame(maxWidth: .infinity)
+            .frame(height: 46)
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(theme.accent))
+        }
+        .buttonStyle(.plain)
+        .padding(.top, 4)
+    }
+
+    private func passwordRow(_ item: SavedPassword) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "key.fill")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundColor(theme.accent)
+                .frame(width: 36, height: 36)
+                .background(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(theme.accent.opacity(0.14))
+                )
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.displaySite)
+                    .font(.system(size: 14, weight: .semibold, design: .rounded))
+                    .foregroundColor(theme.text)
+                    .lineLimit(1)
+                Text("\(item.login) • ••••••")
+                    .font(.system(size: 12, weight: .medium, design: .rounded))
+                    .foregroundColor(theme.dim)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            Button {
+                UIPasteboard.general.string = item.password
+            } label: {
+                Image(systemName: "doc.on.doc")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(theme.accent)
+                    .frame(width: 32, height: 32)
+                    .background(Circle().fill(theme.accent.opacity(0.14)))
+            }
+            .buttonStyle(.plain)
+            Button {
+                passwordStore.delete(item.id)
+            } label: {
+                Image(systemName: "trash")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(theme.dim)
+                    .frame(width: 32, height: 32)
+                    .background(Circle().fill(theme.background.opacity(0.6)))
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 60)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(theme.card.opacity(0.9)))
     }
 
     private func downloadRow(_ item: DownloadItem) -> some View {
@@ -299,5 +387,98 @@ struct LibraryView: View {
         guard let tab = engine.activeTab else { return }
         engine.navigate(tabID: tab.id, to: url)
         screen = nil
+    }
+}
+
+struct AddPasswordSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let theme: KleverTheme
+    let onSave: (String, String, String) -> Void
+
+    @State private var site: String = ""
+    @State private var login: String = ""
+    @State private var password: String = ""
+
+    private var canSave: Bool {
+        !site.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && !login.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && !password.isEmpty
+    }
+
+    var body: some View {
+        ZStack {
+            theme.background.ignoresSafeArea()
+            VStack(alignment: .leading, spacing: 14) {
+                HStack {
+                    Text("Новый пароль")
+                        .font(.system(size: 22, weight: .bold, design: .rounded))
+                        .foregroundColor(theme.text)
+                    Spacer()
+                    Button("Отмена") {
+                        dismiss()
+                    }
+                    .font(.system(size: 15, weight: .medium, design: .rounded))
+                    .foregroundColor(theme.dim)
+                }
+                field(title: "Сайт", placeholder: "example.com", text: $site, secure: false)
+                field(title: "Логин", placeholder: "email или имя", text: $login, secure: false)
+                field(title: "Пароль", placeholder: "пароль", text: $password, secure: true)
+                Button {
+                    let trimmedSite = site.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let trimmedLogin = login.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !trimmedSite.isEmpty, !trimmedLogin.isEmpty, !password.isEmpty else { return }
+                    onSave(trimmedSite, trimmedLogin, password)
+                    dismiss()
+                } label: {
+                    Text("Сохранить")
+                        .font(.system(size: 16, weight: .bold, design: .rounded))
+                        .foregroundColor(theme.ink)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 50)
+                        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(theme.accent))
+                }
+                .buttonStyle(.plain)
+                .disabled(!canSave)
+                .opacity(canSave ? 1.0 : 0.5)
+                Text("Пароли хранятся в защищённом хранилище iPhone (Keychain) и не покидают устройство.")
+                    .font(.system(size: 11, weight: .medium, design: .rounded))
+                    .foregroundColor(theme.dim)
+                Spacer(minLength: 0)
+            }
+            .padding(20)
+        }
+        .preferredColorScheme(.dark)
+        .presentationDetents([.large])
+    }
+
+    @ViewBuilder
+    private func field(title: String, placeholder: String, text: Binding<String>, secure: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title)
+                .font(.system(size: 12, weight: .bold, design: .rounded))
+                .foregroundColor(theme.dim)
+            Group {
+                if secure {
+                    SecureField(placeholder, text: text)
+                } else {
+                    TextField(placeholder, text: text)
+                }
+            }
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled(true)
+            .font(.system(size: 15, weight: .medium, design: .rounded))
+            .foregroundColor(theme.text)
+            .tint(theme.accent)
+            .padding(.horizontal, 14)
+            .frame(height: 46)
+            .background(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(theme.card)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .stroke(theme.accent.opacity(0.25), lineWidth: 1)
+                    )
+            )
+        }
     }
 }

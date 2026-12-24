@@ -161,17 +161,86 @@ struct DownloadItem: Identifiable, Codable, Equatable {
     }
 }
 
+enum BackgroundStyle: String, CaseIterable, Codable, Identifiable {
+    case gradient
+    case mountains
+    case sakura
+    case blossom
+    case minecraft
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .gradient: return "Градиент"
+        case .mountains: return "Горы"
+        case .sakura: return "Сакура"
+        case .blossom: return "Цветение"
+        case .minecraft: return "Minecraft"
+        }
+    }
+}
+
+struct CustomCodeRule: Identifiable, Codable, Equatable {
+    var id: UUID = UUID()
+    var site: String = ""
+    var css: String = ""
+    var js: String = ""
+    var enabled: Bool = true
+
+    var hasCode: Bool {
+        !css.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || !js.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    var isGlobal: Bool {
+        let value = site.trimmingCharacters(in: .whitespacesAndNewlines)
+        return value.isEmpty || value == "*"
+    }
+}
+
+struct SavedPassword: Identifiable, Codable, Equatable {
+    var id: UUID = UUID()
+    var site: String
+    var login: String
+    var password: String
+    var date: Date
+
+    var displaySite: String {
+        if let host = URL(string: site)?.host {
+            return host.replacingOccurrences(of: "www.", with: "")
+        }
+        return site
+    }
+}
+
 struct KleverSettings: Codable, Equatable {
     var theme: KleverTheme = .violet
     var searchEngine: SearchEngine = .google
     var desktopSite: Bool = false
     var desktopLayout: Bool = false
+    var desktopScale: Double = 0.75
+    var background: BackgroundStyle = .gradient
+    var darkSites: Bool = true
+    var liquidGlassEnabled: Bool = true
+    var liquidGlassIntensity: Double = 0.6
+    var liquidGlassGlow: Double = 0.5
+    var customRules: [CustomCodeRule] = []
+    var hasCompletedOnboarding: Bool = false
 
     enum CodingKeys: String, CodingKey {
         case theme
         case searchEngine
         case desktopSite
         case desktopLayout
+        case desktopScale
+        case background
+        case darkSites
+        case liquidGlassEnabled
+        case liquidGlassIntensity
+        case liquidGlassGlow
+        case customRules
+        case hasCompletedOnboarding
     }
 
     init() {}
@@ -182,6 +251,15 @@ struct KleverSettings: Codable, Equatable {
         searchEngine = try container.decodeIfPresent(SearchEngine.self, forKey: .searchEngine) ?? .google
         desktopSite = try container.decodeIfPresent(Bool.self, forKey: .desktopSite) ?? false
         desktopLayout = try container.decodeIfPresent(Bool.self, forKey: .desktopLayout) ?? false
+        desktopScale = try container.decodeIfPresent(Double.self, forKey: .desktopScale) ?? 0.75
+        background = try container.decodeIfPresent(BackgroundStyle.self, forKey: .background) ?? .gradient
+        darkSites = try container.decodeIfPresent(Bool.self, forKey: .darkSites) ?? true
+        liquidGlassEnabled = try container.decodeIfPresent(Bool.self, forKey: .liquidGlassEnabled) ?? true
+        liquidGlassIntensity = try container.decodeIfPresent(Double.self, forKey: .liquidGlassIntensity) ?? 0.6
+        liquidGlassGlow = try container.decodeIfPresent(Double.self, forKey: .liquidGlassGlow) ?? 0.5
+        customRules = try container.decodeIfPresent([CustomCodeRule].self, forKey: .customRules) ?? []
+        // Existing installs (state without this key) should not see onboarding again.
+        hasCompletedOnboarding = try container.decodeIfPresent(Bool.self, forKey: .hasCompletedOnboarding) ?? true
     }
 }
 

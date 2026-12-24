@@ -15,6 +15,7 @@ struct StartPageView: View {
 
     var body: some View {
         ZStack {
+            KleverBackgroundView(style: engine.settings.background, theme: theme)
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 22) {
                     header
@@ -29,19 +30,6 @@ struct StartPageView: View {
                 .padding(.top, 16)
                 .padding(.bottom, 28)
             }
-
-            Circle()
-                .fill(theme.accent.opacity(0.16))
-                .frame(width: 300, height: 300)
-                .blur(radius: 90)
-                .offset(x: 140, y: -220)
-                .allowsHitTesting(false)
-            Circle()
-                .fill(theme.accent2.opacity(0.14))
-                .frame(width: 260, height: 260)
-                .blur(radius: 100)
-                .offset(x: -140, y: 260)
-                .allowsHitTesting(false)
         }
     }
 

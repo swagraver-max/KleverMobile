@@ -74,10 +74,17 @@ struct RootView: View {
                 .transition(overlayTransition)
                 .zIndex(5)
             }
+
+            if !engine.settings.hasCompletedOnboarding {
+                OnboardingView(theme: theme)
+                    .transition(.opacity)
+                    .zIndex(20)
+            }
         }
         .preferredColorScheme(.dark)
         .animation(.easeInOut(duration: 0.2), value: screen)
         .animation(.easeInOut(duration: 0.25), value: engine.settings.desktopLayout)
+        .animation(.easeInOut(duration: 0.25), value: engine.settings.hasCompletedOnboarding)
         .onAppear {
             OrientationController.update(desktop: engine.settings.desktopLayout, rotate: engine.settings.desktopLayout)
         }
@@ -105,6 +112,15 @@ struct BottomDock: View {
     let tab: BrowserTab
     let onOpenAddress: () -> Void
     let onOpenTabs: () -> Void
+
+    private var glass: LiquidGlassStyle {
+        LiquidGlassStyle(
+            enabled: engine.settings.liquidGlassEnabled,
+            intensity: engine.settings.liquidGlassIntensity,
+            glow: engine.settings.liquidGlassGlow,
+            theme: theme
+        )
+    }
 
     var body: some View {
         HStack(spacing: 4) {
@@ -149,14 +165,7 @@ struct BottomDock: View {
                 }
                 .buttonStyle(.plain)
             }
-            .background(
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .fill(theme.card.opacity(0.96))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 22, style: .continuous)
-                            .stroke(theme.accent.opacity(0.28), lineWidth: 1)
-                    )
-            )
+            .kleverGlass(glass, cornerRadius: 22)
             .frame(maxWidth: .infinity)
 
             Button {
@@ -166,43 +175,21 @@ struct BottomDock: View {
                     .font(.system(size: 12, weight: .bold, design: .rounded))
                     .foregroundColor(theme.accent)
                     .frame(width: 44, height: 44)
-                    .background(
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .fill(theme.card.opacity(0.96))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                    .stroke(theme.accent.opacity(0.28), lineWidth: 1)
-                            )
-                    )
+                    .kleverGlass(glass, cornerRadius: 14)
             }
             .buttonStyle(.plain)
 
             Button(action: onOpenTabs) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(theme.card.opacity(0.96))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .stroke(theme.accent.opacity(0.28), lineWidth: 1)
-                        )
-                        .frame(width: 46, height: 44)
-                    Text("\(engine.tabs.count)")
-                        .font(.system(size: 16, weight: .bold, design: .rounded))
-                        .foregroundColor(theme.accent)
-                }
+                Text("\(engine.tabs.count)")
+                    .font(.system(size: 16, weight: .bold, design: .rounded))
+                    .foregroundColor(theme.accent)
+                    .frame(width: 46, height: 44)
+                    .kleverGlass(glass, cornerRadius: 14)
             }
             .buttonStyle(.plain)
         }
         .padding(6)
-        .background(
-            RoundedRectangle(cornerRadius: 30, style: .continuous)
-                .fill(theme.card.opacity(0.92))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 30, style: .continuous)
-                        .stroke(theme.accent.opacity(0.2), lineWidth: 1)
-                )
-                .shadow(color: .black.opacity(0.4), radius: 18, x: 0, y: 8)
-        )
+        .kleverGlass(glass, cornerRadius: 30)
     }
 
     private func dockButton(systemName: String, enabled: Bool, action: @escaping () -> Void) -> some View {

@@ -227,6 +227,11 @@ final class BrowserEngine: NSObject, ObservableObject {
         configuration.defaultWebpagePreferences.allowsContentJavaScript = true
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = true
 
+        let contentController = configuration.userContentController
+        for script in makeUserScripts() {
+            contentController.addUserScript(script)
+        }
+
         let webView = WKWebView(frame: .zero, configuration: configuration)
         webView.navigationDelegate = self
         webView.uiDelegate = self
@@ -235,6 +240,7 @@ final class BrowserEngine: NSObject, ObservableObject {
         webView.scrollView.contentInsetAdjustmentBehavior = .never
         webView.backgroundColor = .white
         webView.isOpaque = true
+        webView.overrideUserInterfaceStyle = settings.darkSites ? .dark : .light
         webView.customUserAgent = settings.desktopSite ? BrowserEngine.desktopUserAgent : nil
         webViews[id] = webView
         observe(webView, id: id)
@@ -330,6 +336,152 @@ final class BrowserEngine: NSObject, ObservableObject {
     private func applyUserAgent(_ desktop: Bool) {
         let userAgent = desktop ? BrowserEngine.desktopUserAgent : nil
         for webView in webViews.values { webView.customUserAgent = userAgent }
+        if let tab = activeTab, !tab.urlString.isEmpty, let webView = webViews[tab.id] {
+            webView.reload()
+        }
+    }
+
+    func setDesktopScale(_ value: Double) {
+        settings.desktopScale = min(1.0, max(0.5, value))
+        persist()
+    }
+
+    func setBackground(_ style: BackgroundStyle) {
+        settings.background = style
+        persist()
+    }
+
+    func setDarkSites(_ enabled: Bool) {
+        settings.darkSites = enabled
+        let style: UIUserInterfaceStyle = enabled ? .dark : .light
+        for webView in webViews.values { webView.overrideUserInterfaceStyle = style }
+        if let tab = activeTab, !tab.urlString.isEmpty, let webView = webViews[tab.id] {
+            webView.reload()
+        }
+        persist()
+    }
+
+    func setLiquidGlassEnabled(_ enabled: Bool) {
+        settings.liquidGlassEnabled = enabled
+        persist()
+    }
+
+    func setLiquidGlassIntensity(_ value: Double) {
+        settings.liquidGlassIntensity = min(1.0, max(0.0, value))
+        persist()
+    }
+
+    func setLiquidGlassGlow(_ value: Double) {
+        settings.liquidGlassGlow = min(1.0, max(0.0, value))
+        persist()
+    }
+
+    func saveCustomRule(_ rule: CustomCodeRule) {
+        if let index = settings.customRules.firstIndex(where: { $0.id == rule.id }) {
+            settings.customRules[index] = rule
+        } else {
+            settings.customRules.append(rule)
+        }
+        persist()
+        refreshUserScripts()
+    }
+
+    func deleteCustomRule(_ id: UUID) {
+        settings.customRules.removeAll(where: { $0.id == id })
+        persist()
+        refreshUserScripts()
+    }
+
+    func completeOnboarding() {
+        settings.hasCompletedOnboarding = true
+        persist()
+    }
+
+    func clearWebCache() {
+        let types: Set<String> = [
+            WKWebsiteDataTypeDiskCache,
+            WKWebsiteDataTypeMemoryCache,
+            WKWebsiteDataTypeOfflineWebApplicationCache,
+            WKWebsiteDataTypeFetchCache,
+            WKWebsiteDataTypeServiceWorkerRegistrations
+        ]
+        WKWebsiteDataStore.default().removeData(ofTypes: types, modifiedSince: .distantPast) {
+            DispatchQueue.main.async {
+                for (_, webView) in self.webViews {
+                    webView.reload()
+                }
+            }
+        }
+    }
+
+    // MARK: - Custom CSS / JavaScript per site
+
+    private func makeUserScripts() -> [WKUserScript] {
+        let activeRules = settings.customRules.filter { $0.enabled && $0.hasCode }
+        guard !activeRules.isEmpty else { return [] }
+        let payload: [[String: String]] = activeRules.map {
+            ["site": $0.site, "css": $0.css, "js": $0.js]
+        }
+        guard let data = try? JSONSerialization.data(withJSONObject: payload),
+              let json = String(data: data, encoding: .utf8) else { return [] }
+
+        let cssSource = """
+        (function(){
+          var rules = \(json);
+          var host = location.hostname.toLowerCase();
+          function kleverMatch(site, host) {
+            site = String(site || '').trim().toLowerCase();
+            if (!site || site === '*') return true;
+            site = site.replace(/^https?:\\/\\//, '').split('/')[0];
+            if (site.indexOf('*.') === 0) site = site.substring(2);
+            return host === site || host.slice(-(site.length + 1)) === '.' + site;
+          }
+          var css = '';
+          for (var i = 0; i < rules.length; i++) {
+            if (kleverMatch(rules[i].site, host) && rules[i].css) { css += rules[i].css + '\\n'; }
+          }
+          if (!css) return;
+          var style = document.createElement('style');
+          style.id = 'klever-custom-css';
+          style.textContent = css;
+          (document.head || document.documentElement).appendChild(style);
+        })();
+        """
+
+        let jsSource = """
+        (function(){
+          var rules = \(json);
+          var host = location.hostname.toLowerCase();
+          function kleverMatch(site, host) {
+            site = String(site || '').trim().toLowerCase();
+            if (!site || site === '*') return true;
+            site = site.replace(/^https?:\\/\\//, '').split('/')[0];
+            if (site.indexOf('*.') === 0) site = site.substring(2);
+            return host === site || host.slice(-(site.length + 1)) === '.' + site;
+          }
+          for (var i = 0; i < rules.length; i++) {
+            if (kleverMatch(rules[i].site, host) && rules[i].js) {
+              try { (new Function(rules[i].js))(); } catch (e) { console.log('Klever custom JS error:', e); }
+            }
+          }
+        })();
+        """
+
+        return [
+            WKUserScript(source: cssSource, injectionTime: .atDocumentStart, forMainFrameOnly: true),
+            WKUserScript(source: jsSource, injectionTime: .atDocumentEnd, forMainFrameOnly: true)
+        ]
+    }
+
+    func refreshUserScripts() {
+        let scripts = makeUserScripts()
+        for (_, webView) in webViews {
+            let controller = webView.configuration.userContentController
+            controller.removeAllUserScripts()
+            for script in scripts {
+                controller.addUserScript(script)
+            }
+        }
         if let tab = activeTab, !tab.urlString.isEmpty, let webView = webViews[tab.id] {
             webView.reload()
         }

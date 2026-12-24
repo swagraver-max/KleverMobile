@@ -5,32 +5,47 @@ struct DesktopBrowserView: View {
     let theme: KleverTheme
     let onOpenAddress: () -> Void
 
-    var body: some View {
-        if let tab = engine.activeTab {
-            VStack(spacing: 0) {
-                tabStrip
-                toolbar(tab: tab)
-                ZStack {
-                    WebContainerView(engine: engine, tabID: tab.id)
-                        .opacity(tab.urlString.isEmpty ? 0 : 1)
-                        .allowsHitTesting(!tab.urlString.isEmpty)
+    private var glass: LiquidGlassStyle {
+        LiquidGlassStyle(
+            enabled: engine.settings.liquidGlassEnabled,
+            intensity: engine.settings.liquidGlassIntensity,
+            glow: engine.settings.liquidGlassGlow,
+            theme: theme
+        )
+    }
 
-                    if tab.urlString.isEmpty {
-                        DesktopStartPageView(theme: theme)
+    private var uiScale: CGFloat {
+        CGFloat(min(1.0, max(0.5, engine.settings.desktopScale)))
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            if let tab = engine.activeTab {
+                VStack(spacing: 0) {
+                    tabStrip
+                    toolbar(tab: tab)
+                    ZStack {
+                        WebContainerView(engine: engine, tabID: tab.id)
+                            .opacity(tab.urlString.isEmpty ? 0 : 1)
+                            .allowsHitTesting(!tab.urlString.isEmpty)
+
+                        if tab.urlString.isEmpty {
+                            DesktopStartPageView(theme: theme)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .overlay(alignment: .top) {
+                        if tab.isLoading && !tab.urlString.isEmpty {
+                            ProgressView(value: max(0.02, min(1, tab.progress)))
+                                .progressViewStyle(.linear)
+                                .tint(theme.accent)
+                                .frame(height: 2)
+                        }
                     }
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .overlay(alignment: .top) {
-                    if tab.isLoading && !tab.urlString.isEmpty {
-                        ProgressView(value: max(0.02, min(1, tab.progress)))
-                            .progressViewStyle(.linear)
-                            .tint(theme.accent)
-                            .frame(height: 2)
-                    }
-                }
+                .frame(width: geo.size.width / uiScale, height: geo.size.height / uiScale, alignment: .topLeading)
+                .scaleEffect(uiScale, anchor: .topLeading)
             }
-        } else {
-            EmptyView()
         }
     }
 
@@ -144,14 +159,7 @@ struct DesktopBrowserView: View {
                 }
                 .padding(.horizontal, 12)
                 .frame(height: 34)
-                .background(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(theme.card.opacity(0.96))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .stroke(theme.accent.opacity(0.28), lineWidth: 1)
-                        )
-                )
+                .kleverGlass(glass, cornerRadius: 10)
             }
             .buttonStyle(.plain)
 
@@ -166,14 +174,7 @@ struct DesktopBrowserView: View {
                             : (engine.isBookmarked(tab.urlString) ? theme.accent : theme.text)
                     )
                     .frame(width: 34, height: 34)
-                    .background(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(theme.card.opacity(0.96))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                    .stroke(theme.accent.opacity(0.28), lineWidth: 1)
-                            )
-                    )
+                    .kleverGlass(glass, cornerRadius: 10)
             }
             .buttonStyle(.plain)
             .disabled(tab.urlString.isEmpty)
@@ -186,14 +187,7 @@ struct DesktopBrowserView: View {
                     .foregroundColor(theme.accent)
                     .padding(.horizontal, 10)
                     .frame(height: 34)
-                    .background(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(theme.accent.opacity(0.12))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                    .stroke(theme.accent.opacity(0.35), lineWidth: 1)
-                            )
-                    )
+                    .kleverGlass(glass, cornerRadius: 10)
             }
             .buttonStyle(.plain)
         }
@@ -240,8 +234,9 @@ struct DesktopStartPageView: View {
 
     var body: some View {
         ZStack {
+            KleverBackgroundView(style: engine.settings.background, theme: theme)
             ScrollView(showsIndicators: false) {
-                VStack(spacing: 16) {
+                VStack(spacing: 12) {
                     topRow
                     hero
                     quickLinks
@@ -249,24 +244,11 @@ struct DesktopStartPageView: View {
                         recentRow
                     }
                 }
-                .padding(.horizontal, 24)
-                .padding(.top, 10)
-                .padding(.bottom, 20)
+                .padding(.horizontal, 20)
+                .padding(.top, 8)
+                .padding(.bottom, 14)
                 .frame(maxWidth: .infinity)
             }
-
-            Circle()
-                .fill(theme.accent.opacity(0.16))
-                .frame(width: 320, height: 320)
-                .blur(radius: 100)
-                .offset(x: 240, y: -160)
-                .allowsHitTesting(false)
-            Circle()
-                .fill(theme.accent2.opacity(0.14))
-                .frame(width: 280, height: 280)
-                .blur(radius: 110)
-                .offset(x: -240, y: 160)
-                .allowsHitTesting(false)
         }
     }
 
@@ -276,15 +258,15 @@ struct DesktopStartPageView: View {
                 .resizable()
                 .interpolation(.high)
                 .scaledToFit()
-                .frame(width: 26, height: 26)
+                .frame(width: 24, height: 24)
             Text("Клевер")
-                .font(.system(size: 18, weight: .bold, design: .rounded))
+                .font(.system(size: 17, weight: .bold, design: .rounded))
                 .foregroundColor(theme.text)
             Text("(ПК)")
-                .font(.system(size: 11, weight: .bold, design: .rounded))
+                .font(.system(size: 10, weight: .bold, design: .rounded))
                 .foregroundColor(theme.accent)
                 .padding(.horizontal, 8)
-                .frame(height: 22)
+                .frame(height: 20)
                 .background(Capsule().fill(theme.accent.opacity(0.14)))
             Spacer()
         }
@@ -292,22 +274,22 @@ struct DesktopStartPageView: View {
     }
 
     private var hero: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 10) {
             Image("KleverLogo")
                 .resizable()
                 .interpolation(.high)
                 .scaledToFit()
-                .frame(width: 58, height: 58)
-                .shadow(color: Color(hex: 0x3CE39A).opacity(0.28), radius: 12, x: 0, y: 4)
+                .frame(width: 44, height: 44)
+                .shadow(color: Color(hex: 0x3CE39A).opacity(0.28), radius: 10, x: 0, y: 4)
             searchBar
         }
-        .frame(maxWidth: 680)
+        .frame(maxWidth: 640)
     }
 
     private var searchBar: some View {
         HStack(spacing: 10) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 15, weight: .semibold))
+                .font(.system(size: 14, weight: .semibold))
                 .foregroundColor(theme.accent)
             TextField("Поиск или адрес", text: $query)
                 .focused($searchFocused)
@@ -316,7 +298,7 @@ struct DesktopStartPageView: View {
                 .autocorrectionDisabled(true)
                 .submitLabel(.go)
                 .onSubmit { submit() }
-                .font(.system(size: 15, weight: .medium, design: .rounded))
+                .font(.system(size: 14, weight: .medium, design: .rounded))
                 .foregroundColor(theme.text)
                 .tint(theme.accent)
             if !query.isEmpty {
@@ -329,41 +311,41 @@ struct DesktopStartPageView: View {
                 .buttonStyle(.plain)
             }
         }
-        .padding(.horizontal, 16)
-        .frame(height: 46)
+        .padding(.horizontal, 14)
+        .frame(height: 40)
         .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
+            RoundedRectangle(cornerRadius: 13, style: .continuous)
                 .fill(theme.card.opacity(0.95))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    RoundedRectangle(cornerRadius: 13, style: .continuous)
                         .stroke(theme.accent.opacity(0.4), lineWidth: 1)
                 )
         )
     }
 
     private var quickLinks: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 8), spacing: 12) {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 8), spacing: 10) {
             ForEach(QuickLink.defaults) { link in
                 Button {
                     open(url: link.url)
                 } label: {
-                    VStack(spacing: 6) {
+                    VStack(spacing: 5) {
                         ZStack {
-                            RoundedRectangle(cornerRadius: 15, style: .continuous)
+                            RoundedRectangle(cornerRadius: 13, style: .continuous)
                                 .fill(theme.card.opacity(0.92))
                                 .overlay(
-                                    RoundedRectangle(cornerRadius: 15, style: .continuous)
+                                    RoundedRectangle(cornerRadius: 13, style: .continuous)
                                         .stroke(theme.accent.opacity(0.16), lineWidth: 1)
                                 )
-                                .frame(width: 52, height: 52)
+                                .frame(width: 46, height: 46)
                             Image(link.icon)
                                 .resizable()
                                 .interpolation(.high)
                                 .scaledToFit()
-                                .frame(width: 34, height: 34)
+                                .frame(width: 30, height: 30)
                         }
                         Text(link.title)
-                            .font(.system(size: 11, weight: .medium, design: .rounded))
+                            .font(.system(size: 10, weight: .medium, design: .rounded))
                             .foregroundColor(theme.text)
                             .lineLimit(1)
                     }
@@ -376,9 +358,9 @@ struct DesktopStartPageView: View {
     }
 
     private var recentRow: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 6) {
             Text("НЕДАВНИЕ")
-                .font(.system(size: 10, weight: .bold, design: .rounded))
+                .font(.system(size: 9, weight: .bold, design: .rounded))
                 .foregroundColor(theme.dim)
                 .kerning(1.2)
             ScrollView(.horizontal, showsIndicators: false) {
@@ -389,15 +371,15 @@ struct DesktopStartPageView: View {
                         } label: {
                             HStack(spacing: 6) {
                                 Image(systemName: "clock.fill")
-                                    .font(.system(size: 10, weight: .semibold))
+                                    .font(.system(size: 9, weight: .semibold))
                                     .foregroundColor(theme.accent)
                                 Text(entry.displayTitle)
-                                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                                    .font(.system(size: 11, weight: .semibold, design: .rounded))
                                     .foregroundColor(theme.text)
                                     .lineLimit(1)
                             }
-                            .padding(.horizontal, 12)
-                            .frame(height: 32)
+                            .padding(.horizontal, 10)
+                            .frame(height: 28)
                             .background(
                                 Capsule()
                                     .fill(theme.card.opacity(0.9))

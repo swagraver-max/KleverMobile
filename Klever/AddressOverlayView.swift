@@ -15,6 +15,15 @@ struct AddressOverlayView: View {
     @State private var text: String = ""
     @FocusState private var focused: Bool
 
+    private var glass: LiquidGlassStyle {
+        LiquidGlassStyle(
+            enabled: engine.settings.liquidGlassEnabled,
+            intensity: engine.settings.liquidGlassIntensity,
+            glow: engine.settings.liquidGlassGlow,
+            theme: theme
+        )
+    }
+
     private var trimmed: String {
         text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
@@ -86,6 +95,7 @@ struct AddressOverlayView: View {
                     VStack(alignment: .leading, spacing: 10) {
                         if trimmed.isEmpty {
                             bookmarkActionRow(tab: tab)
+                            shareActionRow(tab: tab)
                             startPageActionRow(tab: tab)
                         } else {
                             searchRow(tab: tab)
@@ -228,6 +238,16 @@ struct AddressOverlayView: View {
         }
     }
 
+    @ViewBuilder
+    private func shareActionRow(tab: BrowserTab?) -> some View {
+        if let tab = tab, !tab.urlString.isEmpty, let url = URL(string: tab.urlString) {
+            ShareLink(item: url) {
+                actionRow(icon: "square.and.arrow.up", title: "Поделиться страницей", subtitle: tab.host)
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
     private func startPageActionRow(tab: BrowserTab?) -> some View {
         Group {
             if let tab = tab, !tab.urlString.isEmpty {
@@ -362,10 +382,7 @@ struct AddressOverlayView: View {
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundColor(theme.accent)
                     .frame(width: 44, height: 36)
-                    .background(
-                        RoundedRectangle(cornerRadius: 11, style: .continuous)
-                            .fill(theme.card)
-                    )
+                    .kleverGlass(glass, cornerRadius: 11)
                 Text(title)
                     .font(.system(size: 11, weight: .medium, design: .rounded))
                     .foregroundColor(theme.dim)
