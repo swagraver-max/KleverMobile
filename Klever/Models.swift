@@ -180,17 +180,16 @@ struct QuickLink: Identifiable {
     let id: String
     let title: String
     let url: String
-    let letter: String
-    let colorHex: UInt32
+    let icon: String
 
     static let defaults: [QuickLink] = [
-        QuickLink(id: "yandex", title: "Яндекс", url: "https://ya.ru", letter: "Я", colorHex: 0xFC3F1D),
-        QuickLink(id: "google", title: "Google", url: "https://www.google.com", letter: "G", colorHex: 0x4285F4),
-        QuickLink(id: "youtube", title: "YouTube", url: "https://www.youtube.com", letter: "Y", colorHex: 0xFF0033),
-        QuickLink(id: "vk", title: "ВКонтакте", url: "https://vk.com", letter: "В", colorHex: 0x0077FF),
-        QuickLink(id: "telegram", title: "Telegram", url: "https://web.telegram.org", letter: "T", colorHex: 0x29A9EB),
-        QuickLink(id: "wikipedia", title: "Википедия", url: "https://ru.m.wikipedia.org", letter: "W", colorHex: 0x6B7280),
-        QuickLink(id: "github", title: "GitHub", url: "https://github.com", letter: "G", colorHex: 0x24292F),
-        QuickLink(id: "habr", title: "Хабр", url: "https://habr.com", letter: "Х", colorHex: 0xFF6D00)
+        QuickLink(id: "yandex", title: "Яндекс", url: "https://ya.ru", icon: "BrandYandex"),
+        QuickLink(id: "google", title: "Google", url: "https://www.google.com", icon: "BrandGoogle"),
+        QuickLink(id: "youtube", title: "YouTube", url: "https://www.youtube.com", icon: "BrandYouTube"),
+        QuickLink(id: "vk", title: "ВКонтакте", url: "https://vk.com", icon: "BrandVK"),
+        QuickLink(id: "telegram", title: "Telegram", url: "https://web.telegram.org", icon: "BrandTelegram"),
+        QuickLink(id: "wikipedia", title: "Википедия", url: "https://ru.m.wikipedia.org", icon: "BrandWikipedia"),
+        QuickLink(id: "github", title: "GitHub", url: "https://github.com", icon: "BrandGitHub"),
+        QuickLink(id: "habr", title: "Хабр", url: "https://habr.com", icon: "BrandHabr")
     ]
 }

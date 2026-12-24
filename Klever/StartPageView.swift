@@ -47,14 +47,12 @@ struct StartPageView: View {
 
     private var header: some View {
         HStack(spacing: 12) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(theme.gradient)
-                    .frame(width: 48, height: 48)
-                Image(systemName: "suit.club.fill")
-                    .font(.system(size: 24, weight: .bold))
-                    .foregroundColor(theme.ink)
-            }
+            Image("KleverLogo")
+                .resizable()
+                .interpolation(.high)
+                .scaledToFit()
+                .frame(width: 50, height: 50)
+                .shadow(color: Color(hex: 0x3CE39A).opacity(0.25), radius: 10, x: 0, y: 4)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Клевер")
                     .font(.system(size: 26, weight: .bold, design: .rounded))
@@ -147,12 +145,18 @@ struct StartPageView: View {
                     } label: {
                         VStack(spacing: 8) {
                             ZStack {
-                                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                    .fill(Color(hex: link.colorHex))
+                                RoundedRectangle(cornerRadius: 17, style: .continuous)
+                                    .fill(theme.card.opacity(0.92))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 17, style: .continuous)
+                                            .stroke(theme.accent.opacity(0.16), lineWidth: 1)
+                                    )
                                     .frame(width: 58, height: 58)
-                                Text(link.letter)
-                                    .font(.system(size: 24, weight: .heavy, design: .rounded))
-                                    .foregroundColor(.white)
+                                Image(link.icon)
+                                    .resizable()
+                                    .interpolation(.high)
+                                    .scaledToFit()
+                                    .frame(width: 38, height: 38)
                             }
                             Text(link.title)
                                 .font(.system(size: 12, weight: .medium, design: .rounded))

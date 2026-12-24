@@ -85,13 +85,23 @@ struct TabsView: View {
                 screen = nil
             } label: {
                 VStack(alignment: .leading, spacing: 8) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(theme.accent.opacity(0.16))
-                            .frame(width: 34, height: 34)
-                        Image(systemName: tab.urlString.isEmpty ? "suit.club.fill" : "globe")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundColor(theme.accent)
+                    Group {
+                        if tab.urlString.isEmpty {
+                            Image("KleverLogo")
+                                .resizable()
+                                .interpolation(.high)
+                                .scaledToFit()
+                                .frame(width: 34, height: 34)
+                        } else {
+                            ZStack {
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .fill(theme.accent.opacity(0.16))
+                                    .frame(width: 34, height: 34)
+                                Image(systemName: "globe")
+                                    .font(.system(size: 14, weight: .semibold))
+                                    .foregroundColor(theme.accent)
+                            }
+                        }
                     }
                     Spacer(minLength: 0)
                     Text(tab.displayTitle)

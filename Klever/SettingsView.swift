@@ -230,14 +230,11 @@ struct SettingsView: View {
     private var aboutCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(theme.gradient)
-                        .frame(width: 42, height: 42)
-                    Image(systemName: "suit.club.fill")
-                        .font(.system(size: 20, weight: .bold))
-                        .foregroundColor(theme.ink)
-                }
+                Image("KleverLogo")
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFit()
+                    .frame(width: 44, height: 44)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Клевер для iPhone")
                         .font(.system(size: 16, weight: .bold, design: .rounded))
