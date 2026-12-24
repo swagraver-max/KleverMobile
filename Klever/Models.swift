@@ -1,0 +1,196 @@
+import Foundation
+
+enum SearchEngine: String, CaseIterable, Codable, Identifiable {
+    case google
+    case yandex
+    case ddg
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .google: return "Google"
+        case .yandex: return "Яндекс"
+        case .ddg: return "DuckDuckGo"
+        }
+    }
+
+    var letter: String {
+        switch self {
+        case .google: return "G"
+        case .yandex: return "Я"
+        case .ddg: return "D"
+        }
+    }
+
+    func searchURL(for query: String) -> URL? {
+        var allowed = CharacterSet.urlQueryAllowed
+        allowed.remove(charactersIn: "&=?+ ")
+        guard let q = query.addingPercentEncoding(withAllowedCharacters: allowed) else { return nil }
+        switch self {
+        case .google: return URL(string: "https://www.google.com/search?q=\(q)")
+        case .yandex: return URL(string: "https://yandex.ru/search/?text=\(q)")
+        case .ddg: return URL(string: "https://duckduckgo.com/?q=\(q)")
+        }
+    }
+}
+
+enum KleverTheme: String, CaseIterable, Codable, Identifiable {
+    case violet
+    case emerald
+    case ocean
+    case sunset
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .violet: return "Фиолетовая"
+        case .emerald: return "Изумруд"
+        case .ocean: return "Океан"
+        case .sunset: return "Закат"
+        }
+    }
+
+    var accentHex: UInt32 {
+        switch self {
+        case .violet: return 0xB79BFF
+        case .emerald: return 0x3CE39A
+        case .ocean: return 0x5CC8FF
+        case .sunset: return 0xFF9D5C
+        }
+    }
+
+    var accent2Hex: UInt32 {
+        switch self {
+        case .violet: return 0x7C5CFF
+        case .emerald: return 0x17C98A
+        case .ocean: return 0x2F8FFF
+        case .sunset: return 0xFF5F8F
+        }
+    }
+
+    var backgroundHex: UInt32 {
+        switch self {
+        case .violet: return 0x0B0814
+        case .emerald: return 0x080C0B
+        case .ocean: return 0x070D16
+        case .sunset: return 0x140A0D
+        }
+    }
+
+    var cardHex: UInt32 {
+        switch self {
+        case .violet: return 0x17112A
+        case .emerald: return 0x0F1A16
+        case .ocean: return 0x0E1B2C
+        case .sunset: return 0x261318
+        }
+    }
+
+    var inkHex: UInt32 {
+        switch self {
+        case .violet: return 0x160A33
+        case .emerald: return 0x05261A
+        case .ocean: return 0x04203A
+        case .sunset: return 0x32130A
+        }
+    }
+}
+
+struct BrowserTab: Identifiable, Codable, Equatable {
+    var id: UUID = UUID()
+    var urlString: String = ""
+    var title: String = ""
+    var isLoading: Bool = false
+    var progress: Double = 0
+    var canGoBack: Bool = false
+    var canGoForward: Bool = false
+    var isPrivate: Bool = false
+
+    var host: String {
+        guard let host = URL(string: urlString)?.host else { return "" }
+        return host.replacingOccurrences(of: "www.", with: "")
+    }
+
+    var displayTitle: String {
+        if !title.isEmpty { return title }
+        if !urlString.isEmpty { return host.isEmpty ? urlString : host }
+        return "Новая вкладка"
+    }
+}
+
+struct HistoryEntry: Identifiable, Codable, Equatable {
+    var id: UUID = UUID()
+    var url: String
+    var title: String
+    var date: Date
+
+    var host: String {
+        guard let host = URL(string: url)?.host else { return url }
+        return host.replacingOccurrences(of: "www.", with: "")
+    }
+
+    var displayTitle: String { title.isEmpty ? host : title }
+}
+
+struct Bookmark: Identifiable, Codable, Equatable {
+    var id: UUID = UUID()
+    var url: String
+    var title: String
+    var date: Date
+
+    var host: String {
+        guard let host = URL(string: url)?.host else { return url }
+        return host.replacingOccurrences(of: "www.", with: "")
+    }
+
+    var displayTitle: String { title.isEmpty ? host : title }
+}
+
+struct DownloadItem: Identifiable, Codable, Equatable {
+    var id: UUID = UUID()
+    var filename: String
+    var path: String
+    var date: Date
+    var size: Int64 = 0
+
+    var sizeText: String {
+        if size <= 0 { return "размер неизвестен" }
+        return ByteCountFormatter.string(fromByteCount: size, countStyle: .file)
+    }
+}
+
+struct KleverSettings: Codable, Equatable {
+    var theme: KleverTheme = .violet
+    var searchEngine: SearchEngine = .google
+    var desktopSite: Bool = false
+}
+
+struct PersistedState: Codable {
+    var tabs: [BrowserTab] = []
+    var activeTabID: UUID?
+    var history: [HistoryEntry] = []
+    var bookmarks: [Bookmark] = []
+    var downloads: [DownloadItem] = []
+    var settings: KleverSettings = KleverSettings()
+}
+
+struct QuickLink: Identifiable {
+    let id: String
+    let title: String
+    let url: String
+    let letter: String
+    let colorHex: UInt32
+
+    static let defaults: [QuickLink] = [
+        QuickLink(id: "yandex", title: "Яндекс", url: "https://ya.ru", letter: "Я", colorHex: 0xFC3F1D),
+        QuickLink(id: "google", title: "Google", url: "https://www.google.com", letter: "G", colorHex: 0x4285F4),
+        QuickLink(id: "youtube", title: "YouTube", url: "https://www.youtube.com", letter: "Y", colorHex: 0xFF0033),
+        QuickLink(id: "vk", title: "ВКонтакте", url: "https://vk.com", letter: "В", colorHex: 0x0077FF),
+        QuickLink(id: "telegram", title: "Telegram", url: "https://web.telegram.org", letter: "T", colorHex: 0x29A9EB),
+        QuickLink(id: "wikipedia", title: "Википедия", url: "https://ru.m.wikipedia.org", letter: "W", colorHex: 0x6B7280),
+        QuickLink(id: "github", title: "GitHub", url: "https://github.com", letter: "G", colorHex: 0x24292F),
+        QuickLink(id: "habr", title: "Хабр", url: "https://habr.com", letter: "Х", colorHex: 0xFF6D00)
+    ]
+}

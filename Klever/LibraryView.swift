@@ -1,0 +1,303 @@
+import SwiftUI
+
+enum LibrarySection: String, CaseIterable, Identifiable {
+    case history = "История"
+    case bookmarks = "Закладки"
+    case downloads = "Загрузки"
+
+    var id: String { rawValue }
+}
+
+struct LibraryView: View {
+    @EnvironmentObject var engine: BrowserEngine
+    let theme: KleverTheme
+    @Binding var screen: KleverScreen?
+    @State private var section: LibrarySection = .history
+    @State private var confirmClearHistory = false
+
+    var body: some View {
+        ZStack {
+            theme.background.ignoresSafeArea()
+            LinearGradient(
+                colors: [theme.background, theme.background, theme.accent2.opacity(0.10)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .ignoresSafeArea()
+
+            VStack(spacing: 12) {
+                header
+                sectionPicker
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 10) {
+                        switch section {
+                        case .history:
+                            historyContent
+                        case .bookmarks:
+                            bookmarksContent
+                        case .downloads:
+                            downloadsContent
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 4)
+                    .padding(.bottom, 28)
+                }
+            }
+        }
+        .confirmationDialog("Очистить историю?", isPresented: $confirmClearHistory, titleVisibility: .visible) {
+            Button("Очистить", role: .destructive) {
+                engine.clearHistory()
+            }
+            Button("Отмена", role: .cancel) { }
+        }
+    }
+
+    private var header: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Библиотека")
+                    .font(.system(size: 28, weight: .bold, design: .rounded))
+                    .foregroundColor(theme.text)
+                Text("История, закладки и загрузки")
+                    .font(.system(size: 12, weight: .medium, design: .rounded))
+                    .foregroundColor(theme.dim)
+            }
+            Spacer()
+            Button("Готово") {
+                screen = nil
+            }
+            .font(.system(size: 15, weight: .semibold, design: .rounded))
+            .foregroundColor(theme.accent)
+            .padding(.horizontal, 14)
+            .frame(height: 40)
+            .background(
+                Capsule()
+                    .fill(theme.accent.opacity(0.14))
+                    .overlay(Capsule().stroke(theme.accent.opacity(0.35), lineWidth: 1))
+            )
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 14)
+        .padding(.bottom, 2)
+    }
+
+    private var sectionPicker: some View {
+        HStack(spacing: 8) {
+            ForEach(LibrarySection.allCases) { item in
+                Button {
+                    section = item
+                } label: {
+                    Text(item.rawValue)
+                        .font(.system(size: 14, weight: .semibold, design: .rounded))
+                        .foregroundColor(section == item ? theme.ink : theme.dim)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 36)
+                        .background(
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .fill(section == item ? theme.accent : theme.card)
+                        )
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 16)
+    }
+
+    @ViewBuilder
+    private var historyContent: some View {
+        if engine.history.isEmpty {
+            emptyState(
+                icon: "clock.arrow.circlepath",
+                title: "История пуста",
+                subtitle: "Страницы, которые вы открываете, появятся здесь."
+            )
+        } else {
+            ForEach(engine.history) { entry in
+                rowCard(
+                    icon: "clock.fill",
+                    title: entry.displayTitle,
+                    subtitle: "\(entry.host) • \(entry.date.formatted(date: .numeric, time: .shortened))",
+                    onOpen: { openURL(entry.url) },
+                    onDelete: { engine.removeHistory(entry.id) }
+                )
+            }
+            Button {
+                confirmClearHistory = true
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "trash")
+                    Text("Очистить историю")
+                }
+                .font(.system(size: 14, weight: .semibold, design: .rounded))
+                .foregroundColor(Color(hex: 0xFF6B6B))
+                .frame(maxWidth: .infinity)
+                .frame(height: 46)
+                .background(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .fill(Color(hex: 0xFF6B6B).opacity(0.12))
+                )
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 4)
+        }
+    }
+
+    @ViewBuilder
+    private var bookmarksContent: some View {
+        if engine.bookmarks.isEmpty {
+            emptyState(
+                icon: "star",
+                title: "Закладок пока нет",
+                subtitle: "Откройте адресную строку и нажмите «Добавить в закладки»."
+            )
+        } else {
+            ForEach(engine.bookmarks) { bookmark in
+                rowCard(
+                    icon: "star.fill",
+                    title: bookmark.displayTitle,
+                    subtitle: bookmark.host,
+                    onOpen: { openURL(bookmark.url) },
+                    onDelete: { engine.removeBookmark(bookmark.id) }
+                )
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var downloadsContent: some View {
+        if engine.downloads.isEmpty {
+            emptyState(
+                icon: "tray.and.arrow.down",
+                title: "Загрузок пока нет",
+                subtitle: "Файлы с сайтов сохраняются в приложение «Файлы» → На моём iPhone → Клевер → Downloads."
+            )
+        } else {
+            ForEach(engine.downloads) { item in
+                downloadRow(item)
+            }
+            Text("Файлы сохраняются в приложении «Файлы» → На моём iPhone → Клевер → Downloads.")
+                .font(.system(size: 11, weight: .regular, design: .rounded))
+                .foregroundColor(theme.dim)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
+                .padding(.top, 4)
+        }
+    }
+
+    private func downloadRow(_ item: DownloadItem) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "doc.fill")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundColor(theme.accent)
+                .frame(width: 36, height: 36)
+                .background(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(theme.accent.opacity(0.14))
+                )
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.filename)
+                    .font(.system(size: 14, weight: .semibold, design: .rounded))
+                    .foregroundColor(theme.text)
+                    .lineLimit(1)
+                Text("\(item.sizeText) • \(item.date.formatted(date: .numeric, time: .shortened))")
+                    .font(.system(size: 12, weight: .medium, design: .rounded))
+                    .foregroundColor(theme.dim)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            if FileManager.default.fileExists(atPath: item.path) {
+                ShareLink(item: URL(fileURLWithPath: item.path)) {
+                    Image(systemName: "square.and.arrow.up")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(theme.accent)
+                        .frame(width: 32, height: 32)
+                        .background(Circle().fill(theme.accent.opacity(0.14)))
+                }
+                .buttonStyle(.plain)
+            }
+            Button {
+                engine.removeDownload(item)
+            } label: {
+                Image(systemName: "trash")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(theme.dim)
+                    .frame(width: 32, height: 32)
+                    .background(Circle().fill(theme.background.opacity(0.6)))
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 60)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(theme.card.opacity(0.9)))
+    }
+
+    private func rowCard(icon: String, title: String, subtitle: String, onOpen: @escaping () -> Void, onDelete: @escaping () -> Void) -> some View {
+        HStack(spacing: 10) {
+            Button(action: onOpen) {
+                HStack(spacing: 12) {
+                    Image(systemName: icon)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(theme.accent)
+                        .frame(width: 36, height: 36)
+                        .background(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .fill(theme.accent.opacity(0.14))
+                        )
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(title)
+                            .font(.system(size: 14, weight: .semibold, design: .rounded))
+                            .foregroundColor(theme.text)
+                            .lineLimit(1)
+                        Text(subtitle)
+                            .font(.system(size: 12, weight: .medium, design: .rounded))
+                            .foregroundColor(theme.dim)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            Button(action: onDelete) {
+                Image(systemName: "trash")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(theme.dim)
+                    .frame(width: 32, height: 32)
+                    .background(Circle().fill(theme.background.opacity(0.6)))
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 60)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(theme.card.opacity(0.9)))
+    }
+
+    private func emptyState(icon: String, title: String, subtitle: String) -> some View {
+        VStack(spacing: 12) {
+            Image(systemName: icon)
+                .font(.system(size: 30, weight: .semibold))
+                .foregroundColor(theme.accent)
+                .frame(width: 68, height: 68)
+                .background(Circle().fill(theme.accent.opacity(0.12)))
+            Text(title)
+                .font(.system(size: 17, weight: .bold, design: .rounded))
+                .foregroundColor(theme.text)
+            Text(subtitle)
+                .font(.system(size: 13, weight: .medium, design: .rounded))
+                .foregroundColor(theme.dim)
+                .multilineTextAlignment(.center)
+        }
+        .padding(.horizontal, 28)
+        .padding(.vertical, 40)
+        .frame(maxWidth: .infinity)
+    }
+
+    private func openURL(_ url: String) {
+        guard let tab = engine.activeTab else { return }
+        engine.navigate(tabID: tab.id, to: url)
+        screen = nil
+    }
+}

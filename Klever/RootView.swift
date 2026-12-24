@@ -1,0 +1,201 @@
+import SwiftUI
+
+enum KleverScreen: String, Identifiable {
+    case address
+    case tabs
+    case library
+    case settings
+
+    var id: String { rawValue }
+}
+
+struct RootView: View {
+    @EnvironmentObject var engine: BrowserEngine
+    @State private var screen: KleverScreen?
+
+    var body: some View {
+        let theme = engine.settings.theme
+        ZStack {
+            theme.background.ignoresSafeArea()
+            LinearGradient(
+                colors: [theme.background, theme.background, theme.accent2.opacity(0.12)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .ignoresSafeArea()
+
+            if let tab = engine.activeTab {
+                ZStack {
+                    WebContainerView(engine: engine, tabID: tab.id)
+                        .opacity(tab.urlString.isEmpty ? 0 : 1)
+                        .allowsHitTesting(!tab.urlString.isEmpty)
+
+                    if tab.urlString.isEmpty {
+                        StartPageView(theme: theme, onOpenTabs: { open(.tabs) }, onOpenSettings: { open(.settings) })
+                    }
+                }
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    BottomDock(
+                        theme: theme,
+                        tab: tab,
+                        onOpenAddress: { open(.address) },
+                        onOpenTabs: { open(.tabs) }
+                    )
+                    .padding(.horizontal, 12)
+                    .padding(.top, 6)
+                    .padding(.bottom, 6)
+                }
+                .overlay(alignment: .top) {
+                    if tab.isLoading && !tab.urlString.isEmpty {
+                        ProgressView(value: max(0.02, min(1, tab.progress)))
+                            .progressViewStyle(.linear)
+                            .tint(theme.accent)
+                            .frame(height: 2)
+                    }
+                }
+            }
+
+            if let screen = screen {
+                Group {
+                    switch screen {
+                    case .address:
+                        AddressOverlayView(theme: theme, screen: $screen)
+                    case .tabs:
+                        TabsView(theme: theme, screen: $screen)
+                    case .library:
+                        LibraryView(theme: theme, screen: $screen)
+                    case .settings:
+                        SettingsView(theme: theme, screen: $screen)
+                    }
+                }
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .zIndex(5)
+            }
+        }
+        .preferredColorScheme(.dark)
+        .animation(.easeInOut(duration: 0.2), value: screen)
+        .onOpenURL { url in
+            if let tab = engine.activeTab, let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" {
+                engine.navigate(tabID: tab.id, to: url.absoluteString)
+            }
+        }
+    }
+
+    private func open(_ value: KleverScreen) {
+        screen = value
+    }
+}
+
+struct BottomDock: View {
+    @EnvironmentObject var engine: BrowserEngine
+    let theme: KleverTheme
+    let tab: BrowserTab
+    let onOpenAddress: () -> Void
+    let onOpenTabs: () -> Void
+
+    var body: some View {
+        HStack(spacing: 4) {
+            dockButton(systemName: "chevron.left", enabled: tab.canGoBack && !tab.urlString.isEmpty) {
+                engine.goBack()
+            }
+            dockButton(systemName: "chevron.right", enabled: tab.canGoForward && !tab.urlString.isEmpty) {
+                engine.goForward()
+            }
+
+            HStack(spacing: 0) {
+                Button(action: onOpenAddress) {
+                    HStack(spacing: 6) {
+                        Image(systemName: tab.urlString.isEmpty ? "magnifyingglass" : "lock.fill")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(tab.urlString.isEmpty ? theme.dim : theme.accent)
+                        Text(addressLabel)
+                            .font(.system(size: 15, weight: .medium, design: .rounded))
+                            .foregroundColor(tab.urlString.isEmpty ? theme.dim : theme.text)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 12)
+                    .frame(height: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    if tab.urlString.isEmpty {
+                        onOpenAddress()
+                    } else {
+                        engine.reload()
+                    }
+                } label: {
+                    Image(systemName: reloadIcon)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(tab.urlString.isEmpty ? theme.dim : theme.text)
+                        .frame(width: 38, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+            .background(
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .fill(theme.card.opacity(0.96))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 22, style: .continuous)
+                            .stroke(theme.accent.opacity(0.28), lineWidth: 1)
+                    )
+            )
+            .frame(maxWidth: .infinity)
+
+            Button(action: onOpenTabs) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .fill(theme.card.opacity(0.96))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .stroke(theme.accent.opacity(0.28), lineWidth: 1)
+                        )
+                        .frame(width: 46, height: 44)
+                    Text("\(engine.tabs.count)")
+                        .font(.system(size: 16, weight: .bold, design: .rounded))
+                        .foregroundColor(theme.accent)
+                }
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(6)
+        .background(
+            RoundedRectangle(cornerRadius: 30, style: .continuous)
+                .fill(theme.card.opacity(0.92))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 30, style: .continuous)
+                        .stroke(theme.accent.opacity(0.2), lineWidth: 1)
+                )
+                .shadow(color: .black.opacity(0.4), radius: 18, x: 0, y: 8)
+        )
+    }
+
+    private func dockButton(systemName: String, enabled: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: systemName)
+                .font(.system(size: 17, weight: .bold))
+                .foregroundColor(enabled ? theme.accent : theme.dim.opacity(0.35))
+                .frame(width: 34, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+    }
+
+    private var addressLabel: String {
+        if tab.urlString.isEmpty { return "Поиск или адрес" }
+        if let url = URL(string: tab.urlString), let host = url.host {
+            return host.replacingOccurrences(of: "www.", with: "")
+        }
+        return tab.urlString
+    }
+
+    private var reloadIcon: String {
+        if tab.urlString.isEmpty { return "arrow.clockwise" }
+        return tab.isLoading ? "xmark" : "arrow.clockwise"
+    }
+}
