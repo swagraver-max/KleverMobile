@@ -12,6 +12,9 @@ targets:
       - path: Klever
         excludes:
           - Info.plist
+          - Resources
+      - path: Klever/Resources
+        buildPhase: resources
     info:
       path: Klever/Info.plist
       properties:
@@ -34,8 +37,9 @@ targets:
           NSAllowsArbitraryLoads: true
           NSAllowsArbitraryLoadsInWebContent: true
         NSCameraUsageDescription: Камера используется сайтами для видео и фото.
-        NSMicrophoneUsageDescription: Микрофон используется сайтами для звонков и записи голоса.
-        NSPhotoLibraryUsageDescription: Доступ к фото нужен для загрузки изображений на сайты.
+        NSMicrophoneUsageDescription: Микрофон используется для голосового поиска и звонков на сайтах.
+        NSSpeechRecognitionUsageDescription: Распознавание речи используется для голосового поиска по адресам и запросам.
+        NSPhotoLibraryUsageDescription: Доступ к фото нужен для выбора своей картинки фона и загрузки изображений на сайты.
         NSLocationWhenInUseUsageDescription: Геолокация используется сайтами по вашему запросу.
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true

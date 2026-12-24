@@ -40,6 +40,26 @@ enum KleverTheme: String, CaseIterable, Codable, Identifiable {
     case emerald
     case ocean
     case sunset
+    case rose
+    case midnight
+    case gold
+    case crimson
+    case coral
+    case tangerine
+    case honey
+    case lime
+    case forest
+    case teal
+    case cyan
+    case sky
+    case indigo
+    case plum
+    case magenta
+    case sakura
+    case terracotta
+    case sand
+    case graphite
+    case mint
 
     var id: String { rawValue }
 
@@ -49,6 +69,26 @@ enum KleverTheme: String, CaseIterable, Codable, Identifiable {
         case .emerald: return "Изумруд"
         case .ocean: return "Океан"
         case .sunset: return "Закат"
+        case .rose: return "Рассвет"
+        case .midnight: return "Полночь"
+        case .gold: return "Осень"
+        case .crimson: return "Багровый"
+        case .coral: return "Коралл"
+        case .tangerine: return "Мандарин"
+        case .honey: return "Медовый"
+        case .lime: return "Лайм"
+        case .forest: return "Хвойный"
+        case .teal: return "Бирюза"
+        case .cyan: return "Бриз"
+        case .sky: return "Небо"
+        case .indigo: return "Индиго"
+        case .plum: return "Слива"
+        case .magenta: return "Фуксия"
+        case .sakura: return "Сакура"
+        case .terracotta: return "Терракота"
+        case .sand: return "Песок"
+        case .graphite: return "Графит"
+        case .mint: return "Мята"
         }
     }
 
@@ -58,6 +98,26 @@ enum KleverTheme: String, CaseIterable, Codable, Identifiable {
         case .emerald: return 0x3CE39A
         case .ocean: return 0x5CC8FF
         case .sunset: return 0xFF9D5C
+        case .rose: return 0xFF8FC7
+        case .midnight: return 0x8FB4FF
+        case .gold: return 0xFFCC66
+        case .crimson: return 0xFF6B81
+        case .coral: return 0xFF8D7A
+        case .tangerine: return 0xFFAB5E
+        case .honey: return 0xF0C65A
+        case .lime: return 0xB4E469
+        case .forest: return 0x5FC787
+        case .teal: return 0x4FD2C2
+        case .cyan: return 0x5FD4EE
+        case .sky: return 0x7BB6FF
+        case .indigo: return 0x8F8CFF
+        case .plum: return 0xC48BF0
+        case .magenta: return 0xF08AE0
+        case .sakura: return 0xFF9EC0
+        case .terracotta: return 0xE0836A
+        case .sand: return 0xD9B98A
+        case .graphite: return 0x9AA7B8
+        case .mint: return 0x7FE0C0
         }
     }
 
@@ -67,6 +127,26 @@ enum KleverTheme: String, CaseIterable, Codable, Identifiable {
         case .emerald: return 0x17C98A
         case .ocean: return 0x2F8FFF
         case .sunset: return 0xFF5F8F
+        case .rose: return 0xC56BFF
+        case .midnight: return 0x5F7DFF
+        case .gold: return 0xFF9F43
+        case .crimson: return 0xE0384F
+        case .coral: return 0xE05A4F
+        case .tangerine: return 0xE07A2A
+        case .honey: return 0xCF9A2E
+        case .lime: return 0x7EAE3C
+        case .forest: return 0x2F8E5A
+        case .teal: return 0x1E9D97
+        case .cyan: return 0x2A9DC2
+        case .sky: return 0x3B7FE0
+        case .indigo: return 0x5B57D6
+        case .plum: return 0x8D4FC4
+        case .magenta: return 0xC04BB3
+        case .sakura: return 0xE06093
+        case .terracotta: return 0xB5513D
+        case .sand: return 0xB08A54
+        case .graphite: return 0x62707F
+        case .mint: return 0x3AA98B
         }
     }
 
@@ -76,6 +156,7 @@ enum KleverTheme: String, CaseIterable, Codable, Identifiable {
         case .emerald: return 0x080C0B
         case .ocean: return 0x070D16
         case .sunset: return 0x140A0D
+        default: return KleverTheme.darken(accent2Hex, 0.10)
         }
     }
 
@@ -85,6 +166,7 @@ enum KleverTheme: String, CaseIterable, Codable, Identifiable {
         case .emerald: return 0x0F1A16
         case .ocean: return 0x0E1B2C
         case .sunset: return 0x261318
+        default: return KleverTheme.darken(accent2Hex, 0.17)
         }
     }
 
@@ -94,7 +176,15 @@ enum KleverTheme: String, CaseIterable, Codable, Identifiable {
         case .emerald: return 0x05261A
         case .ocean: return 0x04203A
         case .sunset: return 0x32130A
+        default: return KleverTheme.darken(accent2Hex, 0.24)
         }
+    }
+
+    private static func darken(_ hex: UInt32, _ factor: Double) -> UInt32 {
+        let r = UInt32(max(0, min(255, Double((hex >> 16) & 0xFF) * factor)))
+        let g = UInt32(max(0, min(255, Double((hex >> 8) & 0xFF) * factor)))
+        let b = UInt32(max(0, min(255, Double(hex & 0xFF) * factor)))
+        return (r << 16) | (g << 8) | b
     }
 }
 
@@ -167,6 +257,7 @@ enum BackgroundStyle: String, CaseIterable, Codable, Identifiable {
     case sakura
     case blossom
     case minecraft
+    case custom
 
     var id: String { rawValue }
 
@@ -177,6 +268,7 @@ enum BackgroundStyle: String, CaseIterable, Codable, Identifiable {
         case .sakura: return "Сакура"
         case .blossom: return "Цветение"
         case .minecraft: return "Minecraft"
+        case .custom: return "Своя"
         }
     }
 }
@@ -227,6 +319,14 @@ struct KleverSettings: Codable, Equatable {
     var liquidGlassGlow: Double = 0.5
     var customRules: [CustomCodeRule] = []
     var hasCompletedOnboarding: Bool = false
+    var customBackgroundFile: String = ""
+    var customBackgroundLink: String = ""
+    var pageZoom: Double = 1.0
+    var bookmarksBar: Bool = true
+    var optimizationEnabled: Bool = true
+    var sleepAfterSeconds: Double = 300
+    var sleepTabThreshold: Int = 5
+    var plusPlan: String = "Free"
 
     enum CodingKeys: String, CodingKey {
         case theme
@@ -241,6 +341,14 @@ struct KleverSettings: Codable, Equatable {
         case liquidGlassGlow
         case customRules
         case hasCompletedOnboarding
+        case customBackgroundFile
+        case customBackgroundLink
+        case pageZoom
+        case bookmarksBar
+        case optimizationEnabled
+        case sleepAfterSeconds
+        case sleepTabThreshold
+        case plusPlan
     }
 
     init() {}
@@ -260,6 +368,14 @@ struct KleverSettings: Codable, Equatable {
         customRules = try container.decodeIfPresent([CustomCodeRule].self, forKey: .customRules) ?? []
         // Existing installs (state without this key) should not see onboarding again.
         hasCompletedOnboarding = try container.decodeIfPresent(Bool.self, forKey: .hasCompletedOnboarding) ?? true
+        customBackgroundFile = try container.decodeIfPresent(String.self, forKey: .customBackgroundFile) ?? ""
+        customBackgroundLink = try container.decodeIfPresent(String.self, forKey: .customBackgroundLink) ?? ""
+        pageZoom = try container.decodeIfPresent(Double.self, forKey: .pageZoom) ?? 1.0
+        bookmarksBar = try container.decodeIfPresent(Bool.self, forKey: .bookmarksBar) ?? true
+        optimizationEnabled = try container.decodeIfPresent(Bool.self, forKey: .optimizationEnabled) ?? true
+        sleepAfterSeconds = try container.decodeIfPresent(Double.self, forKey: .sleepAfterSeconds) ?? 300
+        sleepTabThreshold = try container.decodeIfPresent(Int.self, forKey: .sleepTabThreshold) ?? 5
+        plusPlan = try container.decodeIfPresent(String.self, forKey: .plusPlan) ?? "Free"
     }
 }
 
@@ -288,4 +404,27 @@ struct QuickLink: Identifiable {
         QuickLink(id: "github", title: "GitHub", url: "https://github.com", icon: "BrandGitHub"),
         QuickLink(id: "habr", title: "Хабр", url: "https://habr.com", icon: "BrandHabr")
     ]
+}
+
+enum KleverClock {
+    private static let formatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "ru_RU")
+        formatter.dateFormat = "d MMMM, HH:mm"
+        return formatter
+    }()
+
+    static func dateText(_ date: Date) -> String {
+        formatter.string(from: date)
+    }
+
+    static func greeting(_ date: Date) -> String {
+        let hour = Calendar.current.component(.hour, from: date)
+        switch hour {
+        case 5..<12: return "Доброе утро! Куда отправимся?"
+        case 12..<18: return "Добрый день! Куда отправимся?"
+        case 18..<23: return "Добрый вечер! Куда отправимся?"
+        default: return "Доброй ночи! Куда отправимся?"
+        }
+    }
 }

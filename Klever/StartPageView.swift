@@ -7,6 +7,7 @@ struct StartPageView: View {
     let onOpenSettings: () -> Void
 
     @State private var query: String = ""
+    @StateObject private var speech = SpeechRecognizer()
     @FocusState private var searchFocused: Bool
 
     private var recentHistory: [HistoryEntry] {
@@ -15,11 +16,44 @@ struct StartPageView: View {
 
     var body: some View {
         ZStack {
-            KleverBackgroundView(style: engine.settings.background, theme: theme)
+            KleverBackgroundView(theme: theme)
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 22) {
                     header
+                    TimelineView(.periodic(from: .now, by: 30)) { context in
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(KleverClock.dateText(context.date))
+                                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                                .foregroundColor(theme.dim)
+                            Text(KleverClock.greeting(context.date))
+                                .font(.system(size: 22, weight: .bold, design: .rounded))
+                                .foregroundColor(theme.text)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
                     searchBar
+                    Button {
+                        openAIMode()
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "sparkles")
+                                .font(.system(size: 12, weight: .semibold))
+                            Text("Режим ИИ")
+                                .font(.system(size: 13, weight: .semibold, design: .rounded))
+                            Text("Google AI Mode")
+                                .font(.system(size: 11, weight: .medium, design: .rounded))
+                                .foregroundColor(theme.dim)
+                        }
+                        .foregroundColor(theme.accent)
+                        .padding(.horizontal, 14)
+                        .frame(height: 36)
+                        .background(
+                            Capsule()
+                                .fill(theme.accent.opacity(0.12))
+                                .overlay(Capsule().stroke(theme.accent.opacity(0.3), lineWidth: 1))
+                        )
+                    }
+                    .buttonStyle(.plain)
                     quickLinks
                     if !recentHistory.isEmpty {
                         recentSection
@@ -29,6 +63,11 @@ struct StartPageView: View {
                 .padding(.horizontal, 20)
                 .padding(.top, 16)
                 .padding(.bottom, 28)
+            }
+        }
+        .onChange(of: speech.transcript) { value in
+            if speech.isRecording {
+                query = value
             }
         }
     }
@@ -98,6 +137,20 @@ struct StartPageView: View {
                 .font(.system(size: 16, weight: .medium, design: .rounded))
                 .foregroundColor(theme.text)
                 .tint(theme.accent)
+            Button {
+                if speech.isRecording {
+                    speech.stop()
+                } else {
+                    query = ""
+                    speech.transcript = ""
+                    speech.start()
+                }
+            } label: {
+                Image(systemName: speech.isRecording ? "mic.fill" : "mic")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundColor(speech.isRecording ? Color(hex: 0xFF6B6B) : theme.dim)
+            }
+            .buttonStyle(.plain)
             if !query.isEmpty {
                 Button {
                     query = ""
@@ -216,6 +269,15 @@ struct StartPageView: View {
             Text("Оригинальный Клевер создан swagraver-max")
                 .font(.system(size: 11, weight: .regular, design: .rounded))
                 .foregroundColor(theme.dim.opacity(0.75))
+            Link(destination: URL(string: "https://www.donationalerts.com/r/artemkaboost")!) {
+                HStack(spacing: 6) {
+                    Image(systemName: "heart.fill")
+                    Text("Поддержать проект · Donation Alerts · Артёмка Буст")
+                }
+                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                .foregroundColor(theme.accent)
+            }
+            .padding(.top, 2)
         }
         .frame(maxWidth: .infinity)
         .padding(.top, 6)
@@ -233,5 +295,26 @@ struct StartPageView: View {
         guard let tab = engine.activeTab else { return }
         searchFocused = false
         engine.navigate(tabID: tab.id, to: url)
+    }
+
+    private func openAIMode() {
+        let value = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let target: String
+        if !value.isEmpty && value.contains(".") && !value.contains(" ") {
+            target = value.lowercased().hasPrefix("http") ? value : "https://" + value
+        } else {
+            let base = "https://www.google.com/search?udm=50&aep=11&hl=ru"
+            if value.isEmpty {
+                target = base
+            } else if let encoded = value.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) {
+                target = base + "&q=" + encoded
+            } else {
+                target = base
+            }
+        }
+        guard let tab = engine.activeTab else { return }
+        engine.navigate(tabID: tab.id, to: target)
+        query = ""
+        searchFocused = false
     }
 }

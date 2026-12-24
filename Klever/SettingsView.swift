@@ -1,4 +1,7 @@
 import SwiftUI
+import PhotosUI
+import UniformTypeIdentifiers
+import UIKit
 
 struct SettingsView: View {
     @EnvironmentObject var engine: BrowserEngine
@@ -6,6 +9,15 @@ struct SettingsView: View {
     @Binding var screen: KleverScreen?
     @State private var confirmReset = false
     @State private var editingRule: CustomCodeRule?
+    @State private var photoItem: PhotosPickerItem?
+    @State private var showCustomFileImporter = false
+    @State private var customLinkDraft: String = ""
+    @State private var customError: String = ""
+    @State private var isCheckingUpdates = false
+    @State private var updateStatus: String = ""
+    @State private var updateLink: URL?
+    @State private var plusTapCount = 0
+    @State private var showPlus = false
 
     var body: some View {
         ZStack {
@@ -24,10 +36,14 @@ struct SettingsView: View {
                         sectionTitle("Интерфейс")
                         desktopLayoutRow
                         desktopScaleRow
+                        bookmarksBarRow
                         sectionTitle("Цвет интерфейса")
                         themeGrid
                         sectionTitle("Фон новой вкладки")
                         backgroundPicker
+                        if engine.settings.background == .custom {
+                            customBackgroundControls
+                        }
                         sectionTitle("Жидкое стекло (Liquid Glass)")
                         liquidGlassCard
                         sectionTitle("Поисковая система")
@@ -35,13 +51,19 @@ struct SettingsView: View {
                         sectionTitle("Сайты")
                         darkSitesRow
                         desktopRow
+                        pageZoomRow
                         sectionTitle("Свои стили и скрипты для сайтов (CSS / JavaScript)")
                         customRulesSection
+                        sectionTitle("Оптимизация вкладок")
+                        optimizationCard
                         sectionTitle("Данные")
                         clearCacheRow
                         resetRow
                         aboutCard
                             .padding(.top, 6)
+                        if showPlus {
+                            plusCard
+                        }
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, 4)
@@ -64,6 +86,38 @@ struct SettingsView: View {
                 onSave: { updated in engine.saveCustomRule(updated) },
                 onDelete: { id in engine.deleteCustomRule(id) }
             )
+        }
+        .onChange(of: photoItem) { newItem in
+            guard let newItem = newItem else { return }
+            Task {
+                if let data = try? await newItem.loadTransferable(type: Data.self) {
+                    DispatchQueue.main.async {
+                        if engine.setCustomBackgroundData(data) {
+                            customError = ""
+                        } else {
+                            customError = "Не удалось прочитать изображение. Выберите PNG, JPG или WebP."
+                        }
+                    }
+                }
+            }
+        }
+        .fileImporter(isPresented: $showCustomFileImporter, allowedContentTypes: [UTType.image], allowsMultipleSelection: false) { result in
+            switch result {
+            case .success(let urls):
+                guard let url = urls.first else { return }
+                let scoped = url.startAccessingSecurityScopedResource()
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                if let data = try? Data(contentsOf: url), engine.setCustomBackgroundData(data) {
+                    customError = ""
+                } else {
+                    customError = "Формат не поддерживается. Нужен PNG, JPG или WebP (SVG сохраните как PNG)."
+                }
+            case .failure:
+                customError = "Не удалось открыть файл"
+            }
+        }
+        .onAppear {
+            customLinkDraft = engine.settings.customBackgroundLink
         }
     }
 
@@ -197,6 +251,318 @@ struct SettingsView: View {
         .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(theme.card))
     }
 
+    private var bookmarksBarRow: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Панель закладок")
+                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                    .foregroundColor(theme.text)
+                Text("Показывать закладки под адресной строкой (в обычном и ПК-режиме)")
+                    .font(.system(size: 12, weight: .medium, design: .rounded))
+                    .foregroundColor(theme.dim)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 8)
+            Toggle("", isOn: Binding(get: { engine.settings.bookmarksBar }, set: { engine.setBookmarksBar($0) }))
+                .labelsHidden()
+                .tint(theme.accent)
+        }
+        .padding(14)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(theme.card))
+    }
+
+    private var customBackgroundControls: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            KleverBackgroundView(theme: theme)
+                .frame(maxWidth: .infinity)
+                .frame(height: 110)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .stroke(theme.accent.opacity(0.3), lineWidth: 1)
+                )
+            HStack(spacing: 8) {
+                PhotosPicker(selection: $photoItem, matching: .images) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "photo.fill")
+                        Text("Из фото")
+                    }
+                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    .foregroundColor(theme.text)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 40)
+                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(theme.card))
+                }
+                .buttonStyle(.plain)
+                Button {
+                    showCustomFileImporter = true
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "folder.fill")
+                        Text("Из файлов")
+                    }
+                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    .foregroundColor(theme.text)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 40)
+                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(theme.card))
+                }
+                .buttonStyle(.plain)
+            }
+            HStack(spacing: 8) {
+                TextField("Ссылка на картинку http(s)://…", text: $customLinkDraft)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled(true)
+                    .keyboardType(.URL)
+                    .font(.system(size: 13, weight: .medium, design: .rounded))
+                    .foregroundColor(theme.text)
+                    .tint(theme.accent)
+                    .padding(.horizontal, 12)
+                    .frame(height: 40)
+                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(theme.card))
+                Button("Применить") {
+                    let value = customLinkDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let lower = value.lowercased()
+                    if lower.hasPrefix("http://") || lower.hasPrefix("https://") {
+                        engine.setCustomBackgroundLink(value)
+                        customError = ""
+                    } else {
+                        customError = "Ссылка должна начинаться с http:// или https://"
+                    }
+                }
+                .font(.system(size: 13, weight: .bold, design: .rounded))
+                .foregroundColor(theme.ink)
+                .padding(.horizontal, 12)
+                .frame(height: 40)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(theme.accent))
+                .buttonStyle(.plain)
+            }
+            if !customError.isEmpty {
+                Text(customError)
+                    .font(.system(size: 12, weight: .medium, design: .rounded))
+                    .foregroundColor(Color(hex: 0xFF6B6B))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if !engine.settings.customBackgroundFile.isEmpty || !engine.settings.customBackgroundLink.isEmpty {
+                Button {
+                    engine.clearCustomBackground()
+                    customLinkDraft = ""
+                    customError = ""
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "trash")
+                        Text("Удалить свою картинку")
+                    }
+                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    .foregroundColor(Color(hex: 0xFF6B6B))
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 38)
+                    .background(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(Color(hex: 0xFF6B6B).opacity(0.12))
+                    )
+                }
+                .buttonStyle(.plain)
+            }
+            Text("PNG, JPG, WebP или GIF. SVG не поддерживается — сохраните картинку как PNG.")
+                .font(.system(size: 11, weight: .medium, design: .rounded))
+                .foregroundColor(theme.dim)
+        }
+        .padding(14)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(theme.card))
+    }
+
+    private var pageZoomRow: some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Масштаб страницы сайта")
+                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                    .foregroundColor(theme.text)
+                Text("\(Int((engine.settings.pageZoom * 100).rounded()))%")
+                    .font(.system(size: 12, weight: .medium, design: .rounded))
+                    .foregroundColor(theme.dim)
+            }
+            Spacer(minLength: 0)
+            Button {
+                engine.changePageZoom(by: -0.1)
+            } label: {
+                Image(systemName: "minus")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundColor(theme.accent)
+                    .frame(width: 34, height: 34)
+                    .background(Circle().fill(theme.accent.opacity(0.14)))
+            }
+            .buttonStyle(.plain)
+            Button {
+                engine.changePageZoom(by: 0.1)
+            } label: {
+                Image(systemName: "plus")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundColor(theme.accent)
+                    .frame(width: 34, height: 34)
+                    .background(Circle().fill(theme.accent.opacity(0.14)))
+            }
+            .buttonStyle(.plain)
+            Button {
+                engine.resetPageZoom()
+            } label: {
+                Text("100%")
+                    .font(.system(size: 11, weight: .bold, design: .rounded))
+                    .foregroundColor(theme.dim)
+                    .frame(width: 46, height: 34)
+                    .background(Capsule().fill(theme.background.opacity(0.6)))
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(14)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(theme.card))
+    }
+
+    private var optimizationCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Режим оптимизации")
+                        .font(.system(size: 15, weight: .semibold, design: .rounded))
+                        .foregroundColor(theme.text)
+                    Text("Выгружать неактивные вкладки из памяти и восстанавливать при возврате")
+                        .font(.system(size: 12, weight: .medium, design: .rounded))
+                        .foregroundColor(theme.dim)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 8)
+                Toggle("", isOn: Binding(get: { engine.settings.optimizationEnabled }, set: { engine.setOptimizationEnabled($0) }))
+                    .labelsHidden()
+                    .tint(theme.accent)
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Усыплять неактивные вкладки через: \(Int(engine.settings.sleepAfterSeconds / 60)) мин")
+                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                    .foregroundColor(theme.dim)
+                Slider(
+                    value: Binding(get: { engine.settings.sleepAfterSeconds }, set: { engine.setSleepAfterSeconds($0) }),
+                    in: 60...1800,
+                    step: 60
+                )
+                .tint(theme.accent)
+            }
+            HStack(spacing: 10) {
+                Text("Порог числа вкладок: \(engine.settings.sleepTabThreshold)")
+                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                    .foregroundColor(theme.dim)
+                Spacer()
+                Button {
+                    engine.setSleepTabThreshold(engine.settings.sleepTabThreshold - 1)
+                } label: {
+                    Image(systemName: "minus")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundColor(theme.accent)
+                        .frame(width: 32, height: 32)
+                        .background(Circle().fill(theme.accent.opacity(0.14)))
+                }
+                .buttonStyle(.plain)
+                Button {
+                    engine.setSleepTabThreshold(engine.settings.sleepTabThreshold + 1)
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundColor(theme.accent)
+                        .frame(width: 32, height: 32)
+                        .background(Circle().fill(theme.accent.opacity(0.14)))
+                }
+                .buttonStyle(.plain)
+            }
+            Text("Если открыто больше вкладок, чем порог, неактивные усыпляются через минуту.")
+                .font(.system(size: 11, weight: .medium, design: .rounded))
+                .foregroundColor(theme.dim)
+            Button {
+                engine.sleepInactiveTabs(force: true)
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "moon.zzz.fill")
+                    Text("Усыпить фоновые вкладки")
+                }
+                .font(.system(size: 14, weight: .semibold, design: .rounded))
+                .foregroundColor(theme.ink)
+                .frame(maxWidth: .infinity)
+                .frame(height: 44)
+                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(theme.accent))
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(14)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(theme.card))
+    }
+
+    private var plusCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Клевер Плюс (демо)")
+                .font(.system(size: 15, weight: .bold, design: .rounded))
+                .foregroundColor(theme.text)
+            Text("Скрытый раздел для разработчика — выбор тарифа сохраняется в настройках.")
+                .font(.system(size: 12, weight: .medium, design: .rounded))
+                .foregroundColor(theme.dim)
+            HStack(spacing: 8) {
+                ForEach(["Free", "Клевер Плюс", "Клевер Плюс Про"], id: \.self) { plan in
+                    Button {
+                        engine.setPlusPlan(plan)
+                    } label: {
+                        Text(plan)
+                            .font(.system(size: 12, weight: .semibold, design: .rounded))
+                            .foregroundColor(engine.settings.plusPlan == plan ? theme.ink : theme.dim)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 38)
+                            .background(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .fill(engine.settings.plusPlan == plan ? theme.accent : theme.background.opacity(0.6))
+                            )
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .padding(14)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(theme.card))
+    }
+
+    private func checkForUpdates() {
+        guard !isCheckingUpdates else { return }
+        isCheckingUpdates = true
+        updateStatus = "Проверяю обновления…"
+        updateLink = nil
+        guard let url = URL(string: "https://api.github.com/repos/swagraver-max/KleverMobile/releases/latest") else {
+            isCheckingUpdates = false
+            updateStatus = "Не удалось проверить обновления"
+            return
+        }
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 8
+        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        request.setValue("KleverMobile", forHTTPHeaderField: "User-Agent")
+        URLSession.shared.dataTask(with: request) { data, response, _ in
+            DispatchQueue.main.async {
+                isCheckingUpdates = false
+                guard let http = response as? HTTPURLResponse else {
+                    updateStatus = "Не удалось проверить обновления"
+                    return
+                }
+                if http.statusCode == 200,
+                   let data = data,
+                   let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                    let tag = (json["tag_name"] as? String) ?? ""
+                    if let link = json["html_url"] as? String {
+                        updateLink = URL(string: link)
+                    }
+                    updateStatus = tag.isEmpty ? "Доступна новая версия" : "Последний релиз: \(tag)"
+                } else {
+                    updateStatus = "Релизов на GitHub пока нет (текущая версия 1.0)"
+                }
+            }
+        }.resume()
+    }
+
     private var desktopScaleRow: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Масштаб интерфейса ПК")
@@ -278,6 +644,8 @@ struct SettingsView: View {
             LinearGradient(colors: [theme.accent2.opacity(0.5), Color(hex: 0xFF9EC4).opacity(0.6)], startPoint: .top, endPoint: .bottom)
         case .minecraft:
             LinearGradient(colors: [Color(hex: 0x1B3B4A), Color(hex: 0x388E3C), Color(hex: 0x6D4C41)], startPoint: .top, endPoint: .bottom)
+        case .custom:
+            LinearGradient(colors: [theme.background, theme.accent.opacity(0.5)], startPoint: .top, endPoint: .bottom)
         }
     }
 
@@ -581,6 +949,12 @@ struct SettingsView: View {
                     Text("Версия 1.0 • iOS 16+")
                         .font(.system(size: 12, weight: .medium, design: .rounded))
                         .foregroundColor(theme.dim)
+                        .onTapGesture {
+                            plusTapCount += 1
+                            if plusTapCount >= 5 {
+                                showPlus = true
+                            }
+                        }
                 }
                 Spacer(minLength: 0)
             }
@@ -592,6 +966,45 @@ struct SettingsView: View {
                 HStack(spacing: 6) {
                     Image(systemName: "link")
                     Text("github.com/swagraver-max/klever")
+                }
+                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                .foregroundColor(theme.accent)
+            }
+            Button {
+                checkForUpdates()
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "arrow.triangle.2.circlepath")
+                    Text(isCheckingUpdates ? "Проверяю…" : "Проверить обновления")
+                }
+                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                .foregroundColor(theme.accent)
+                .padding(.horizontal, 10)
+                .frame(height: 32)
+                .background(Capsule().fill(theme.accent.opacity(0.12)))
+            }
+            .buttonStyle(.plain)
+            .disabled(isCheckingUpdates)
+            if !updateStatus.isEmpty {
+                Text(updateStatus)
+                    .font(.system(size: 11, weight: .medium, design: .rounded))
+                    .foregroundColor(theme.dim)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let updateLink = updateLink {
+                Link(destination: updateLink) {
+                    HStack(spacing: 5) {
+                        Image(systemName: "arrow.up.right.square")
+                        Text("Открыть релиз на GitHub")
+                    }
+                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                    .foregroundColor(theme.accent)
+                }
+            }
+            Link(destination: URL(string: "https://www.donationalerts.com/r/artemkaboost")!) {
+                HStack(spacing: 6) {
+                    Image(systemName: "heart.fill")
+                    Text("Поддержать проект · Donation Alerts · Артёмка Буст")
                 }
                 .font(.system(size: 12, weight: .semibold, design: .rounded))
                 .foregroundColor(theme.accent)

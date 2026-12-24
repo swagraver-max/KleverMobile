@@ -37,15 +37,20 @@ struct RootView: View {
                     }
                 }
                 .safeAreaInset(edge: .bottom, spacing: 0) {
-                    BottomDock(
-                        theme: theme,
-                        tab: tab,
-                        onOpenAddress: { open(.address) },
-                        onOpenTabs: { open(.tabs) }
-                    )
-                    .padding(.horizontal, 12)
-                    .padding(.top, 6)
-                    .padding(.bottom, 6)
+                    VStack(spacing: 2) {
+                        if engine.showsBookmarksBar {
+                            BookmarksBarView(theme: theme)
+                        }
+                        BottomDock(
+                            theme: theme,
+                            tab: tab,
+                            onOpenAddress: { open(.address) },
+                            onOpenTabs: { open(.tabs) }
+                        )
+                        .padding(.horizontal, 12)
+                        .padding(.top, 2)
+                        .padding(.bottom, 6)
+                    }
                 }
                 .overlay(alignment: .top) {
                     if tab.isLoading && !tab.urlString.isEmpty {
@@ -81,6 +86,7 @@ struct RootView: View {
                     .zIndex(20)
             }
         }
+        .background(keyboardShortcuts)
         .preferredColorScheme(.dark)
         .animation(.easeInOut(duration: 0.2), value: screen)
         .animation(.easeInOut(duration: 0.25), value: engine.settings.desktopLayout)
@@ -99,6 +105,30 @@ struct RootView: View {
         engine.settings.desktopLayout
             ? AnyTransition.opacity
             : AnyTransition.move(edge: .bottom).combined(with: .opacity)
+    }
+
+    @ViewBuilder
+    private var keyboardShortcuts: some View {
+        Group {
+            Button("") { engine.newTab() }
+                .keyboardShortcut("t", modifiers: .command)
+            Button("") {
+                if let id = engine.activeTab?.id { engine.closeTab(id) }
+            }
+            .keyboardShortcut("w", modifiers: .command)
+            Button("") { open(.address) }
+                .keyboardShortcut("l", modifiers: .command)
+            Button("") { engine.reload() }
+                .keyboardShortcut("r", modifiers: .command)
+            Button("") { engine.changePageZoom(by: 0.1) }
+                .keyboardShortcut("+", modifiers: .command)
+            Button("") { engine.changePageZoom(by: -0.1) }
+                .keyboardShortcut("-", modifiers: .command)
+            Button("") { engine.resetPageZoom() }
+                .keyboardShortcut("0", modifiers: .command)
+        }
+        .frame(width: 0, height: 0)
+        .opacity(0)
     }
 
     private func open(_ value: KleverScreen) {

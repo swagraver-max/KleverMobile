@@ -34,9 +34,11 @@
 	<key>NSCameraUsageDescription</key>
 	<string>Камера используется сайтами для видео и фото.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Микрофон используется сайтами для звонков и записи голоса.</string>
+	<string>Микрофон используется для голосового поиска и звонков на сайтах.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Распознавание речи используется для голосового поиска по адресам и запросам.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Доступ к фото нужен для загрузки изображений на сайты.</string>
+	<string>Доступ к фото нужен для выбора своей картинки фона и загрузки изображений на сайты.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Геолокация используется сайтами по вашему запросу.</string>
 	<key>UISupportedInterfaceOrientations</key>

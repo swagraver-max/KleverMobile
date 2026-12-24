@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 enum LibrarySection: String, CaseIterable, Identifiable {
     case history = "История"
@@ -14,10 +15,12 @@ struct LibraryView: View {
     @EnvironmentObject var engine: BrowserEngine
     let theme: KleverTheme
     @Binding var screen: KleverScreen?
-    @StateObject private var passwordStore = PasswordStore()
+    @StateObject private var passwordStore = PasswordStore.shared
     @State private var section: LibrarySection = .history
     @State private var confirmClearHistory = false
     @State private var showAddPassword = false
+    @State private var showImportPasswords = false
+    @State private var showImportBookmarks = false
 
     var body: some View {
         ZStack {
@@ -61,6 +64,38 @@ struct LibraryView: View {
             AddPasswordSheet(theme: theme) { site, login, password in
                 passwordStore.add(site: site, login: login, password: password)
             }
+        }
+        .fileImporter(isPresented: $showImportPasswords, allowedContentTypes: [UTType.commaSeparatedText, UTType.plainText], allowsMultipleSelection: false) { result in
+            handlePasswordImport(result)
+        }
+        .fileImporter(isPresented: $showImportBookmarks, allowedContentTypes: [UTType.html, UTType.text], allowsMultipleSelection: false) { result in
+            handleBookmarkImport(result)
+        }
+    }
+
+    private func handlePasswordImport(_ result: Result<[URL], Error>) {
+        guard case .success(let urls) = result, let url = urls.first else { return }
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        guard let data = try? Data(contentsOf: url) else { return }
+        let text = String(data: data, encoding: .utf8)
+            ?? String(data: data, encoding: .windowsCP1251)
+            ?? ""
+        let parsed = ImportParsers.parsePasswordsCSV(text)
+        engine.importPasswords(parsed)
+    }
+
+    private func handleBookmarkImport(_ result: Result<[URL], Error>) {
+        guard case .success(let urls) = result, let url = urls.first else { return }
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        guard let data = try? Data(contentsOf: url) else { return }
+        let html = String(data: data, encoding: .utf8)
+            ?? String(data: data, encoding: .windowsCP1251)
+            ?? ""
+        let items = ImportParsers.parseBookmarksHTML(html)
+        for item in items {
+            engine.addBookmark(url: item.url, title: item.title)
         }
     }
 
@@ -174,6 +209,24 @@ struct LibraryView: View {
                 )
             }
         }
+        Button {
+            showImportBookmarks = true
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "square.and.arrow.down")
+                Text("Импорт закладок из HTML")
+            }
+            .font(.system(size: 13, weight: .semibold, design: .rounded))
+            .foregroundColor(theme.accent)
+            .frame(maxWidth: .infinity)
+            .frame(height: 42)
+            .background(
+                RoundedRectangle(cornerRadius: 13, style: .continuous)
+                    .fill(theme.accent.opacity(0.12))
+            )
+        }
+        .buttonStyle(.plain)
+        .padding(.top, 4)
     }
 
     @ViewBuilder
@@ -225,6 +278,23 @@ struct LibraryView: View {
         }
         .buttonStyle(.plain)
         .padding(.top, 4)
+        Button {
+            showImportPasswords = true
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "square.and.arrow.down")
+                Text("Импорт паролей из CSV")
+            }
+            .font(.system(size: 13, weight: .semibold, design: .rounded))
+            .foregroundColor(theme.accent)
+            .frame(maxWidth: .infinity)
+            .frame(height: 42)
+            .background(
+                RoundedRectangle(cornerRadius: 13, style: .continuous)
+                    .fill(theme.accent.opacity(0.12))
+            )
+        }
+        .buttonStyle(.plain)
     }
 
     private func passwordRow(_ item: SavedPassword) -> some View {

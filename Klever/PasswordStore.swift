@@ -3,12 +3,14 @@ import Combine
 import Security
 
 final class PasswordStore: ObservableObject {
+    static let shared = PasswordStore()
+
     @Published var items: [SavedPassword] = []
 
     private let service = "com.example.klever.passwords"
     private let account = "vault"
 
-    init() {
+    private init() {
         load()
     }
 

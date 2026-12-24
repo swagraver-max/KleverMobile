@@ -16,6 +16,8 @@ final class BrowserEngine: NSObject, ObservableObject {
     private var webViews: [UUID: WKWebView] = [:]
     private var observations: [UUID: [NSKeyValueObservation]] = [:]
     private var downloadDestinations: [ObjectIdentifier: URL] = [:]
+    private var tabLastActive: [UUID: Date] = [:]
+    private var sleepTimer: Timer?
     private let stateURL: URL
     private let downloadsDir: URL
 
@@ -35,6 +37,19 @@ final class BrowserEngine: NSObject, ObservableObject {
             let tab = BrowserTab()
             tabs = [tab]
             activeTabID = tab.id
+        }
+        let now = Date()
+        for tab in tabs {
+            tabLastActive[tab.id] = now
+        }
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleMemoryWarning),
+            name: UIApplication.didReceiveMemoryWarningNotification,
+            object: nil
+        )
+        sleepTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
+            self?.sleepInactiveTabsIfNeeded()
         }
     }
 
@@ -81,6 +96,7 @@ final class BrowserEngine: NSObject, ObservableObject {
     func newTab(url: String? = nil, activate: Bool = true) -> UUID {
         let tab = BrowserTab(urlString: url ?? "")
         tabs.append(tab)
+        tabLastActive[tab.id] = Date()
         if activate { activeTabID = tab.id }
         persist()
         return tab.id
@@ -88,7 +104,11 @@ final class BrowserEngine: NSObject, ObservableObject {
 
     func selectTab(_ id: UUID) {
         guard tabs.contains(where: { $0.id == id }) else { return }
+        if let old = activeTab?.id {
+            tabLastActive[old] = Date()
+        }
         activeTabID = id
+        tabLastActive[id] = Date()
         persist()
     }
 
@@ -102,6 +122,7 @@ final class BrowserEngine: NSObject, ObservableObject {
             webView.removeFromSuperview()
         }
         webViews.removeValue(forKey: id)
+        tabLastActive.removeValue(forKey: id)
         guard let index = tabs.firstIndex(where: { $0.id == id }) else { return }
         tabs.remove(at: index)
         if tabs.isEmpty {
@@ -125,9 +146,11 @@ final class BrowserEngine: NSObject, ObservableObject {
         for (_, list) in observations { list.forEach { $0.invalidate() } }
         webViews.removeAll()
         observations.removeAll()
+        tabLastActive.removeAll()
         let tab = BrowserTab()
         tabs = [tab]
         activeTabID = tab.id
+        tabLastActive[tab.id] = Date()
         persist()
     }
 
@@ -228,6 +251,7 @@ final class BrowserEngine: NSObject, ObservableObject {
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = true
 
         let contentController = configuration.userContentController
+        contentController.add(WeakScriptMessageHandler(target: self), name: "kleverAutofill")
         for script in makeUserScripts() {
             contentController.addUserScript(script)
         }
@@ -242,6 +266,7 @@ final class BrowserEngine: NSObject, ObservableObject {
         webView.isOpaque = true
         webView.overrideUserInterfaceStyle = settings.darkSites ? .dark : .light
         webView.customUserAgent = settings.desktopSite ? BrowserEngine.desktopUserAgent : nil
+        webView.pageZoom = CGFloat(min(2.0, max(0.5, settings.pageZoom)))
         webViews[id] = webView
         observe(webView, id: id)
 
@@ -414,11 +439,166 @@ final class BrowserEngine: NSObject, ObservableObject {
         }
     }
 
+    // MARK: - Custom background, zoom, bookmarks bar
+
+    private var customBackgroundURL: URL {
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        return docs.appendingPathComponent("custom-background.img")
+    }
+
+    func setCustomBackgroundData(_ data: Data) -> Bool {
+        guard UIImage(data: data) != nil else { return false }
+        do {
+            try data.write(to: customBackgroundURL, options: .atomic)
+        } catch {
+            return false
+        }
+        settings.customBackgroundFile = customBackgroundURL.lastPathComponent
+        settings.background = .custom
+        persist()
+        return true
+    }
+
+    func setCustomBackgroundLink(_ link: String) {
+        let trimmed = link.trimmingCharacters(in: .whitespacesAndNewlines)
+        let lower = trimmed.lowercased()
+        guard lower.hasPrefix("http://") || lower.hasPrefix("https://") else { return }
+        settings.customBackgroundLink = trimmed
+        settings.background = .custom
+        persist()
+    }
+
+    func clearCustomBackground() {
+        try? FileManager.default.removeItem(at: customBackgroundURL)
+        settings.customBackgroundFile = ""
+        settings.customBackgroundLink = ""
+        if settings.background == .custom {
+            settings.background = .gradient
+        }
+        persist()
+    }
+
+    func setPageZoom(_ value: Double) {
+        settings.pageZoom = min(2.0, max(0.5, value))
+        for webView in webViews.values {
+            webView.pageZoom = CGFloat(settings.pageZoom)
+        }
+        persist()
+    }
+
+    func changePageZoom(by delta: Double) {
+        let next = ((settings.pageZoom + delta) * 10).rounded() / 10
+        setPageZoom(next)
+    }
+
+    func resetPageZoom() {
+        setPageZoom(1.0)
+    }
+
+    func setBookmarksBar(_ enabled: Bool) {
+        settings.bookmarksBar = enabled
+        persist()
+    }
+
+    var showsBookmarksBar: Bool {
+        settings.bookmarksBar && !bookmarks.isEmpty
+    }
+
+    func setOptimizationEnabled(_ enabled: Bool) {
+        settings.optimizationEnabled = enabled
+        persist()
+    }
+
+    func setSleepAfterSeconds(_ value: Double) {
+        settings.sleepAfterSeconds = min(1800, max(30, value))
+        persist()
+    }
+
+    func setSleepTabThreshold(_ value: Int) {
+        settings.sleepTabThreshold = min(20, max(2, value))
+        persist()
+    }
+
+    func setPlusPlan(_ plan: String) {
+        settings.plusPlan = plan
+        persist()
+    }
+
+    func addBookmark(url: String, title: String) {
+        guard !url.isEmpty else { return }
+        if let index = bookmarks.firstIndex(where: { $0.url == url }) {
+            if !title.isEmpty { bookmarks[index].title = title }
+        } else {
+            bookmarks.insert(Bookmark(url: url, title: title.isEmpty ? url : title, date: Date()), at: 0)
+        }
+        persist()
+    }
+
+    func importPasswords(_ entries: [(site: String, login: String, password: String)]) {
+        for entry in entries {
+            let exists = PasswordStore.shared.items.contains(where: { $0.site == entry.site && $0.login == entry.login })
+            if !exists {
+                PasswordStore.shared.add(site: entry.site, login: entry.login, password: entry.password)
+            }
+        }
+    }
+
+    // MARK: - Tab optimization
+
+    func sleepTab(_ id: UUID) {
+        guard id != activeTabID else { return }
+        observations[id]?.forEach { $0.invalidate() }
+        observations.removeValue(forKey: id)
+        if let webView = webViews[id] {
+            webView.stopLoading()
+            webView.navigationDelegate = nil
+            webView.uiDelegate = nil
+            webView.removeFromSuperview()
+        }
+        webViews.removeValue(forKey: id)
+        updateTab(id) { tab in
+            tab.isLoading = false
+            tab.progress = 0
+            tab.canGoBack = false
+            tab.canGoForward = false
+        }
+    }
+
+    func sleepInactiveTabs(force: Bool) {
+        let now = Date()
+        let threshold = settings.sleepTabThreshold
+        let limit = tabs.count > threshold ? min(settings.sleepAfterSeconds, 60) : settings.sleepAfterSeconds
+        for tab in tabs where tab.id != activeTabID {
+            let idle = now.timeIntervalSince(tabLastActive[tab.id] ?? now)
+            if force || (settings.optimizationEnabled && idle > limit) {
+                sleepTab(tab.id)
+            }
+        }
+    }
+
+    private func sleepInactiveTabsIfNeeded() {
+        guard settings.optimizationEnabled else { return }
+        sleepInactiveTabs(force: false)
+    }
+
+    @objc private func handleMemoryWarning() {
+        sleepInactiveTabs(force: true)
+    }
+
     // MARK: - Custom CSS / JavaScript per site
 
     private func makeUserScripts() -> [WKUserScript] {
+        var scripts: [WKUserScript] = []
+        if let url = Bundle.main.url(forResource: "email-suggest", withExtension: "js"),
+           let source = try? String(contentsOf: url, encoding: .utf8) {
+            scripts.append(WKUserScript(source: source, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+        }
+        if let url = Bundle.main.url(forResource: "autofill", withExtension: "js"),
+           let source = try? String(contentsOf: url, encoding: .utf8) {
+            scripts.append(WKUserScript(source: source, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+        }
         let activeRules = settings.customRules.filter { $0.enabled && $0.hasCode }
-        guard !activeRules.isEmpty else { return [] }
+        guard !activeRules.isEmpty else { return scripts }
         let payload: [[String: String]] = activeRules.map {
             ["site": $0.site, "css": $0.css, "js": $0.js]
         }
@@ -430,11 +610,16 @@ final class BrowserEngine: NSObject, ObservableObject {
           var rules = \(json);
           var host = location.hostname.toLowerCase();
           function kleverMatch(site, host) {
-            site = String(site || '').trim().toLowerCase();
-            if (!site || site === '*') return true;
-            site = site.replace(/^https?:\\/\\//, '').split('/')[0];
-            if (site.indexOf('*.') === 0) site = site.substring(2);
-            return host === site || host.slice(-(site.length + 1)) === '.' + site;
+            var list = String(site || '').trim().toLowerCase().split(/[,\\s]+/);
+            for (var j = 0; j < list.length; j++) {
+              var s = list[j];
+              if (!s) continue;
+              if (s === '*') return true;
+              s = s.replace(/^https?:\\/\\//, '').split('/')[0];
+              if (s.indexOf('*.') === 0) s = s.substring(2);
+              if (host === s || host.slice(-(s.length + 1)) === '.' + s) return true;
+            }
+            return false;
           }
           var css = '';
           for (var i = 0; i < rules.length; i++) {
@@ -453,11 +638,16 @@ final class BrowserEngine: NSObject, ObservableObject {
           var rules = \(json);
           var host = location.hostname.toLowerCase();
           function kleverMatch(site, host) {
-            site = String(site || '').trim().toLowerCase();
-            if (!site || site === '*') return true;
-            site = site.replace(/^https?:\\/\\//, '').split('/')[0];
-            if (site.indexOf('*.') === 0) site = site.substring(2);
-            return host === site || host.slice(-(site.length + 1)) === '.' + site;
+            var list = String(site || '').trim().toLowerCase().split(/[,\\s]+/);
+            for (var j = 0; j < list.length; j++) {
+              var s = list[j];
+              if (!s) continue;
+              if (s === '*') return true;
+              s = s.replace(/^https?:\\/\\//, '').split('/')[0];
+              if (s.indexOf('*.') === 0) s = s.substring(2);
+              if (host === s || host.slice(-(s.length + 1)) === '.' + s) return true;
+            }
+            return false;
           }
           for (var i = 0; i < rules.length; i++) {
             if (kleverMatch(rules[i].site, host) && rules[i].js) {
@@ -467,10 +657,9 @@ final class BrowserEngine: NSObject, ObservableObject {
         })();
         """
 
-        return [
-            WKUserScript(source: cssSource, injectionTime: .atDocumentStart, forMainFrameOnly: true),
-            WKUserScript(source: jsSource, injectionTime: .atDocumentEnd, forMainFrameOnly: true)
-        ]
+        scripts.append(WKUserScript(source: cssSource, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        scripts.append(WKUserScript(source: jsSource, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+        return scripts
     }
 
     func refreshUserScripts() {
@@ -754,5 +943,53 @@ extension BrowserEngine: WKDownloadDelegate {
             }
         }
         downloadDestinations.removeValue(forKey: key)
+    }
+}
+
+// MARK: - Password autofill (Keychain -> page)
+
+final class WeakScriptMessageHandler: NSObject, WKScriptMessageHandler {
+    weak var target: WKScriptMessageHandler?
+
+    init(target: WKScriptMessageHandler) {
+        self.target = target
+    }
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        target?.userContentController(userContentController, didReceive: message)
+    }
+}
+
+extension BrowserEngine: WKScriptMessageHandler {
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.name == "kleverAutofill",
+              let body = message.body as? [String: Any],
+              let host = body["host"] as? String,
+              let item = passwordMatch(for: host),
+              let webView = message.webView else { return }
+        let login = BrowserEngine.jsString(item.login)
+        let password = BrowserEngine.jsString(item.password)
+        let js = "window.__kleverFillPassword(\(login), \(password));"
+        DispatchQueue.main.async {
+            webView.evaluateJavaScript(js, completionHandler: nil)
+        }
+    }
+
+    private func passwordMatch(for host: String) -> SavedPassword? {
+        let h = host.lowercased().replacingOccurrences(of: "www.", with: "")
+        return PasswordStore.shared.items.first(where: { item in
+            let site = item.displaySite.lowercased().replacingOccurrences(of: "www.", with: "")
+            if site.isEmpty { return false }
+            return h == site || h.hasSuffix("." + site) || site.hasSuffix("." + h)
+        })
+    }
+
+    static func jsString(_ value: String) -> String {
+        guard let data = try? JSONSerialization.data(withJSONObject: [value]),
+              let json = String(data: data, encoding: .utf8),
+              json.hasPrefix("["), json.hasSuffix("]") else {
+            return "\"\""
+        }
+        return String(json.dropFirst().dropLast())
     }
 }

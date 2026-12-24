@@ -13,6 +13,8 @@ struct AddressOverlayView: View {
     let theme: KleverTheme
     @Binding var screen: KleverScreen?
     @State private var text: String = ""
+    @StateObject private var speech = SpeechRecognizer()
+    @StateObject private var suggester = SuggestService()
     @FocusState private var focused: Bool
 
     private var glass: LiquidGlassStyle {
@@ -97,6 +99,7 @@ struct AddressOverlayView: View {
                             bookmarkActionRow(tab: tab)
                             shareActionRow(tab: tab)
                             startPageActionRow(tab: tab)
+                            zoomRow()
                         } else {
                             searchRow(tab: tab)
                         }
@@ -104,6 +107,43 @@ struct AddressOverlayView: View {
                         if !currentSuggestions.isEmpty {
                             sectionTitle(trimmed.isEmpty ? "Закладки и история" : "Подсказки")
                             suggestionList(currentSuggestions, tab: tab)
+                        }
+
+                        if !trimmed.isEmpty && !suggester.suggestions.isEmpty {
+                            sectionTitle("Поисковые подсказки")
+                            VStack(spacing: 6) {
+                                ForEach(Array(suggester.suggestions.prefix(7)), id: \.self) { item in
+                                    Button {
+                                        openRemoteSuggestion(item, tab: tab)
+                                    } label: {
+                                        HStack(spacing: 12) {
+                                            Image(systemName: "magnifyingglass")
+                                                .font(.system(size: 13, weight: .semibold))
+                                                .foregroundColor(theme.dim)
+                                                .frame(width: 34, height: 34)
+                                                .background(
+                                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                                        .fill(theme.accent.opacity(0.10))
+                                                )
+                                            Text(item)
+                                                .font(.system(size: 14, weight: .medium, design: .rounded))
+                                                .foregroundColor(theme.text)
+                                                .lineLimit(1)
+                                            Spacer(minLength: 0)
+                                            Image(systemName: "arrow.up.left")
+                                                .font(.system(size: 11, weight: .semibold))
+                                                .foregroundColor(theme.dim)
+                                        }
+                                        .padding(.horizontal, 12)
+                                        .frame(height: 50)
+                                        .background(
+                                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                                .fill(theme.card.opacity(0.8))
+                                        )
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
                         }
                     }
                     .padding(.horizontal, 16)
@@ -121,6 +161,18 @@ struct AddressOverlayView: View {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
                 focused = true
             }
+        }
+        .onChange(of: text) { value in
+            suggester.fetch(query: value, engine: engine.settings.searchEngine)
+        }
+        .onChange(of: speech.transcript) { value in
+            if speech.isRecording {
+                text = value
+            }
+        }
+        .onDisappear {
+            speech.stop()
+            suggester.clear()
         }
     }
 
@@ -146,6 +198,20 @@ struct AddressOverlayView: View {
                     .font(.system(size: 15, weight: .medium, design: .rounded))
                     .foregroundColor(theme.text)
                     .tint(theme.accent)
+                Button {
+                    if speech.isRecording {
+                        speech.stop()
+                    } else {
+                        text = ""
+                        speech.transcript = ""
+                        speech.start()
+                    }
+                } label: {
+                    Image(systemName: speech.isRecording ? "mic.fill" : "mic")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(speech.isRecording ? Color(hex: 0xFF6B6B) : theme.dim)
+                }
+                .buttonStyle(.plain)
                 if !text.isEmpty {
                     Button {
                         text = ""
@@ -391,6 +457,68 @@ struct AddressOverlayView: View {
             .frame(maxWidth: .infinity)
         }
         .buttonStyle(.plain)
+    }
+
+    private func zoomRow() -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "textformat.size")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundColor(theme.accent)
+                .frame(width: 34, height: 34)
+                .background(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(theme.accent.opacity(0.14))
+                )
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Масштаб страницы")
+                    .font(.system(size: 14, weight: .semibold, design: .rounded))
+                    .foregroundColor(theme.text)
+                Text("\(Int((engine.settings.pageZoom * 100).rounded()))%")
+                    .font(.system(size: 12, weight: .medium, design: .rounded))
+                    .foregroundColor(theme.dim)
+            }
+            Spacer(minLength: 0)
+            Button {
+                engine.changePageZoom(by: -0.1)
+            } label: {
+                Image(systemName: "minus")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundColor(theme.accent)
+                    .frame(width: 32, height: 32)
+                    .background(Circle().fill(theme.accent.opacity(0.14)))
+            }
+            .buttonStyle(.plain)
+            Button {
+                engine.changePageZoom(by: 0.1)
+            } label: {
+                Image(systemName: "plus")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundColor(theme.accent)
+                    .frame(width: 32, height: 32)
+                    .background(Circle().fill(theme.accent.opacity(0.14)))
+            }
+            .buttonStyle(.plain)
+            Button {
+                engine.resetPageZoom()
+            } label: {
+                Text("100%")
+                    .font(.system(size: 11, weight: .bold, design: .rounded))
+                    .foregroundColor(theme.dim)
+                    .frame(width: 44, height: 32)
+                    .background(Capsule().fill(theme.card))
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 58)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(theme.card.opacity(0.9)))
+    }
+
+    private func openRemoteSuggestion(_ suggestion: String, tab: BrowserTab?) {
+        guard let tab = tab else { return }
+        engine.navigate(tabID: tab.id, to: suggestion)
+        focused = false
+        close()
     }
 
     private func submit(tab: BrowserTab?) {

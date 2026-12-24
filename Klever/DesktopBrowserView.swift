@@ -24,6 +24,10 @@ struct DesktopBrowserView: View {
                 VStack(spacing: 0) {
                     tabStrip
                     toolbar(tab: tab)
+                    if engine.showsBookmarksBar {
+                        BookmarksBarView(theme: theme)
+                            .background(theme.background.opacity(0.9))
+                    }
                     ZStack {
                         WebContainerView(engine: engine, tabID: tab.id)
                             .opacity(tab.urlString.isEmpty ? 0 : 1)
@@ -234,7 +238,7 @@ struct DesktopStartPageView: View {
 
     var body: some View {
         ZStack {
-            KleverBackgroundView(style: engine.settings.background, theme: theme)
+            KleverBackgroundView(theme: theme)
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 12) {
                     topRow
@@ -269,6 +273,11 @@ struct DesktopStartPageView: View {
                 .frame(height: 20)
                 .background(Capsule().fill(theme.accent.opacity(0.14)))
             Spacer()
+            TimelineView(.periodic(from: .now, by: 30)) { context in
+                Text(KleverClock.dateText(context.date))
+                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+                    .foregroundColor(theme.dim)
+            }
         }
         .frame(maxWidth: 760)
     }
@@ -282,6 +291,25 @@ struct DesktopStartPageView: View {
                 .frame(width: 44, height: 44)
                 .shadow(color: Color(hex: 0x3CE39A).opacity(0.28), radius: 10, x: 0, y: 4)
             searchBar
+            Button {
+                openAIMode()
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "sparkles")
+                        .font(.system(size: 11, weight: .semibold))
+                    Text("Режим ИИ")
+                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                }
+                .foregroundColor(theme.accent)
+                .padding(.horizontal, 12)
+                .frame(height: 30)
+                .background(
+                    Capsule()
+                        .fill(theme.accent.opacity(0.12))
+                        .overlay(Capsule().stroke(theme.accent.opacity(0.3), lineWidth: 1))
+                )
+            }
+            .buttonStyle(.plain)
         }
         .frame(maxWidth: 640)
     }
@@ -409,5 +437,26 @@ struct DesktopStartPageView: View {
         guard let tab = engine.activeTab else { return }
         searchFocused = false
         engine.navigate(tabID: tab.id, to: url)
+    }
+
+    private func openAIMode() {
+        let value = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let target: String
+        if !value.isEmpty && value.contains(".") && !value.contains(" ") {
+            target = value.lowercased().hasPrefix("http") ? value : "https://" + value
+        } else {
+            let base = "https://www.google.com/search?udm=50&aep=11&hl=ru"
+            if value.isEmpty {
+                target = base
+            } else if let encoded = value.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) {
+                target = base + "&q=" + encoded
+            } else {
+                target = base
+            }
+        }
+        guard let tab = engine.activeTab else { return }
+        engine.navigate(tabID: tab.id, to: target)
+        query = ""
+        searchFocused = false
     }
 }

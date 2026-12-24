@@ -14,7 +14,7 @@ struct OnboardingView: View {
                 endPoint: .bottom
             )
             .ignoresSafeArea()
-            KleverBackgroundView(style: engine.settings.background, theme: theme)
+            KleverBackgroundView(theme: theme)
                 .opacity(0.7)
 
             VStack(spacing: 12) {
@@ -263,6 +263,19 @@ struct OnboardingView: View {
                 }
                 .padding(.vertical, 2)
             }
+            Toggle(isOn: Binding(get: { engine.settings.bookmarksBar }, set: { engine.setBookmarksBar($0) })) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Панель закладок")
+                        .font(.system(size: 14, weight: .semibold, design: .rounded))
+                        .foregroundColor(theme.text)
+                    Text("Показывать закладки под адресной строкой")
+                        .font(.system(size: 12, weight: .medium, design: .rounded))
+                        .foregroundColor(theme.dim)
+                }
+            }
+            .tint(theme.accent)
+            .padding(12)
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(theme.card.opacity(0.95)))
             Button {
                 step = 3
             } label: {
@@ -290,6 +303,8 @@ struct OnboardingView: View {
             return LinearGradient(colors: [theme.accent2.opacity(0.5), Color(hex: 0xFF9EC4).opacity(0.7)], startPoint: .top, endPoint: .bottom)
         case .minecraft:
             return LinearGradient(colors: [Color(hex: 0x1B3B4A), Color(hex: 0x388E3C), Color(hex: 0x6D4C41)], startPoint: .top, endPoint: .bottom)
+        case .custom:
+            return LinearGradient(colors: [theme.background, theme.accent.opacity(0.5)], startPoint: .top, endPoint: .bottom)
         }
     }
 

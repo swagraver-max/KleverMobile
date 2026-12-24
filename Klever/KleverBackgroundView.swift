@@ -1,8 +1,27 @@
 import SwiftUI
+import UIKit
 
 struct KleverBackgroundView: View {
-    let style: BackgroundStyle
+    @EnvironmentObject var engine: BrowserEngine
     let theme: KleverTheme
+
+    private var style: BackgroundStyle {
+        engine.settings.background
+    }
+
+    private var customImageURL: URL? {
+        let name = engine.settings.customBackgroundFile
+        guard !name.isEmpty else { return nil }
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let url = docs.appendingPathComponent(name)
+        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+    }
+
+    private var customRemoteURL: URL? {
+        let link = engine.settings.customBackgroundLink.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !link.isEmpty else { return nil }
+        return URL(string: link)
+    }
 
     var body: some View {
         GeometryReader { geo in
@@ -18,12 +37,48 @@ struct KleverBackgroundView: View {
                     BlossomBackground(theme: theme, size: geo.size)
                 case .minecraft:
                     MinecraftBackground(size: geo.size)
+                case .custom:
+                    CustomBackground(size: geo.size, imageURL: customImageURL, remoteURL: customRemoteURL)
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height)
         }
         .clipped()
         .allowsHitTesting(false)
+    }
+}
+
+private struct CustomBackground: View {
+    let size: CGSize
+    let imageURL: URL?
+    let remoteURL: URL?
+
+    var body: some View {
+        ZStack {
+            LinearGradient(
+                colors: [Color(hex: 0x0B0814), Color(hex: 0x1A1030)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            if let imageURL = imageURL, let uiImage = UIImage(contentsOfFile: imageURL.path) {
+                Image(uiImage: uiImage)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: size.width, height: size.height)
+                    .clipped()
+            } else if let remoteURL = remoteURL {
+                AsyncImage(url: remoteURL) { phase in
+                    if case .success(let image) = phase {
+                        image
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: size.width, height: size.height)
+                            .clipped()
+                    }
+                }
+            }
+            Color.black.opacity(0.28)
+        }
     }
 }
 
