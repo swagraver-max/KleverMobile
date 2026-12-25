@@ -8,6 +8,7 @@ final class WebHostView: UIView {
 struct WebContainerView: UIViewRepresentable {
     let engine: BrowserEngine
     let tabID: UUID
+    var bottomInset: CGFloat = 0
 
     func makeUIView(context: Context) -> WebHostView {
         let host = WebHostView()
@@ -29,6 +30,10 @@ struct WebContainerView: UIViewRepresentable {
                 webView.bottomAnchor.constraint(equalTo: host.bottomAnchor)
             ])
             host.currentWebView = webView
+        }
+        if abs(webView.scrollView.contentInset.bottom - bottomInset) > 0.5 {
+            webView.scrollView.contentInset.bottom = bottomInset
+            webView.scrollView.verticalScrollIndicatorInsets.bottom = bottomInset
         }
     }
 }

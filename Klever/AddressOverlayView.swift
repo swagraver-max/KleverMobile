@@ -420,10 +420,6 @@ struct AddressOverlayView: View {
             quickAction(icon: "clock.arrow.circlepath", title: "Библиотека") {
                 screen = .library
             }
-            quickAction(icon: "desktopcomputer", title: "(ПК)") {
-                engine.setDesktopLayout(true)
-                close()
-            }
             quickAction(icon: "gearshape", title: "Настройки") {
                 screen = .settings
             }

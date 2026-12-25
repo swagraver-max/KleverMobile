@@ -20,8 +20,8 @@ targets:
       properties:
         CFBundleDisplayName: Клевер
         CFBundleName: Klever
-        CFBundleShortVersionString: "1.1.1"
-        CFBundleVersion: "3"
+        CFBundleShortVersionString: "1.1.2"
+        CFBundleVersion: "4"
         LSRequiresIPhoneOS: true
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:

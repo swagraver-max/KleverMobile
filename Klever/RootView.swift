@@ -17,26 +17,25 @@ struct RootView: View {
         let theme = engine.settings.theme
         ZStack {
             theme.background.ignoresSafeArea()
-            LinearGradient(
-                colors: [theme.background, theme.background, theme.accent2.opacity(0.12)],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .ignoresSafeArea()
 
             if engine.settings.desktopLayout {
                 DesktopBrowserView(theme: theme, onOpenAddress: { open(.address) })
             } else if let tab = engine.activeTab {
                 ZStack {
-                    WebContainerView(engine: engine, tabID: tab.id)
-                        .opacity(tab.urlString.isEmpty ? 0 : 1)
-                        .allowsHitTesting(!tab.urlString.isEmpty)
+                    WebContainerView(
+                        engine: engine,
+                        tabID: tab.id,
+                        bottomInset: engine.showsBookmarksBar ? 134 : 96
+                    )
+                    .opacity(tab.urlString.isEmpty ? 0 : 1)
+                    .allowsHitTesting(!tab.urlString.isEmpty)
 
                     if tab.urlString.isEmpty {
                         StartPageView(theme: theme, onOpenTabs: { open(.tabs) }, onOpenSettings: { open(.settings) })
                     }
                 }
-                .safeAreaInset(edge: .bottom, spacing: 0) {
+                .ignoresSafeArea(edges: .bottom)
+                .overlay(alignment: .bottom) {
                     VStack(spacing: 2) {
                         if engine.showsBookmarksBar {
                             BookmarksBarView(theme: theme)
@@ -49,7 +48,7 @@ struct RootView: View {
                         )
                         .padding(.horizontal, 12)
                         .padding(.top, 2)
-                        .padding(.bottom, 6)
+                        .padding(.bottom, 4)
                     }
                 }
                 .overlay(alignment: .top) {
@@ -213,17 +212,6 @@ struct BottomDock: View {
             }
             .kleverGlass(glass, cornerRadius: 22)
             .frame(maxWidth: .infinity)
-
-            Button {
-                engine.setDesktopLayout(true)
-            } label: {
-                Text("(ПК)")
-                    .font(.system(size: 12, weight: .bold, design: .rounded))
-                    .foregroundColor(theme.accent)
-                    .frame(width: 44, height: 44)
-                    .kleverGlass(glass, cornerRadius: 14)
-            }
-            .buttonStyle(LiquidGlassPressStyle())
 
             Button(action: onOpenTabs) {
                 Text("\(engine.tabs.count)")

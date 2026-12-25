@@ -62,7 +62,7 @@ struct StartPageView: View {
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 16)
-                .padding(.bottom, 28)
+                .padding(.bottom, 140)
             }
         }
         .onChange(of: speech.transcript) { value in
@@ -263,7 +263,7 @@ struct StartPageView: View {
 
     private var footer: some View {
         VStack(spacing: 4) {
-            Text("Клевер для iPhone • версия 1.1.1")
+            Text("Клевер для iPhone • версия 1.1.2")
                 .font(.system(size: 12, weight: .semibold, design: .rounded))
                 .foregroundColor(theme.dim)
             Text("Оригинальный Клевер создан swagraver-max")
