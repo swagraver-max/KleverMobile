@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 enum KleverScreen: String, Identifiable {
     case address
@@ -159,6 +160,11 @@ struct BottomDock: View {
     let onOpenTabs: () -> Void
     @State private var touchPoint: UnitPoint?
     @State private var dockSize: CGSize = .zero
+    @State private var swipeDX: CGFloat = 0
+    @State private var swipePreviewTitle: String = ""
+    @State private var swipePreviewIcon: String = ""
+    @State private var swipeArmed: Bool = false
+    @State private var lastSwipeAt: Date = .distantPast
 
     private var glass: LiquidGlassStyle {
         LiquidGlassStyle(
@@ -191,14 +197,17 @@ struct BottomDock: View {
             }
 
             HStack(spacing: 0) {
-                Button(action: onOpenAddress) {
+                Button {
+                    guard Date().timeIntervalSince(lastSwipeAt) > 0.35 else { return }
+                    onOpenAddress()
+                } label: {
                     HStack(spacing: 6) {
-                        Image(systemName: tab.urlString.isEmpty ? "magnifyingglass" : "lock.fill")
+                        Image(systemName: swipePreviewTitle.isEmpty ? (tab.urlString.isEmpty ? "magnifyingglass" : "lock.fill") : swipePreviewIcon)
                             .font(.system(size: 12, weight: .semibold))
-                            .foregroundColor(tab.urlString.isEmpty ? theme.dim : theme.accent)
-                        Text(addressLabel)
+                            .foregroundColor(swipePreviewTitle.isEmpty && tab.urlString.isEmpty ? theme.dim : theme.accent)
+                        Text(swipePreviewTitle.isEmpty ? addressLabel : swipePreviewTitle)
                             .font(.system(size: 15, weight: .medium, design: .rounded))
-                            .foregroundColor(tab.urlString.isEmpty ? theme.dim : theme.text)
+                            .foregroundColor(swipePreviewTitle.isEmpty && tab.urlString.isEmpty ? theme.dim : theme.text)
                             .lineLimit(1)
                             .truncationMode(.middle)
                         Spacer(minLength: 0)
@@ -210,6 +219,7 @@ struct BottomDock: View {
                 .buttonStyle(LiquidGlassPressStyle())
 
                 Button {
+                    guard Date().timeIntervalSince(lastSwipeAt) > 0.35 else { return }
                     if tab.urlString.isEmpty {
                         onOpenAddress()
                     } else {
@@ -227,7 +237,10 @@ struct BottomDock: View {
             .kleverGlass(glass, cornerRadius: 22)
             .frame(maxWidth: .infinity)
 
-            Button(action: onOpenTabs) {
+            Button {
+                guard Date().timeIntervalSince(lastSwipeAt) > 0.35 else { return }
+                onOpenTabs()
+            } label: {
                 Text("\(engine.tabs.count)")
                     .font(.system(size: 16, weight: .bold, design: .rounded))
                     .foregroundColor(theme.accent)
@@ -245,6 +258,7 @@ struct BottomDock: View {
             }
         )
         .kleverGlass(glass, cornerRadius: 30, touchPoint: touchPoint)
+        .offset(x: swipeDX)
         .simultaneousGesture(
             DragGesture(minimumDistance: 0, coordinateSpace: .local)
                 .onChanged { value in
@@ -254,22 +268,64 @@ struct BottomDock: View {
                         y: max(0, min(1, value.location.y / dockSize.height))
                     )
                 }
-                .onEnded { value in
-                    let dx = value.translation.width
-                    let dy = value.translation.height
-                    if abs(dx) > 50 && abs(dx) > abs(dy) * 1.4 {
-                        engine.selectAdjacentTab(offset: dx < 0 ? 1 : -1)
-                    }
+                .onEnded { _ in
                     withAnimation(.spring(response: 0.45, dampingFraction: 0.72, blendDuration: 0.2)) {
                         touchPoint = nil
                     }
                 }
         )
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 12, coordinateSpace: .local)
+                .onChanged { value in
+                    guard engine.tabs.count > 1 else { return }
+                    let dx = value.translation.width
+                    let dy = value.translation.height
+                    guard abs(dx) > abs(dy), abs(dx) > 6 else { return }
+                    lastSwipeAt = Date()
+                    let limit: CGFloat = 48
+                    swipeDX = max(-limit, min(limit, dx * 0.32))
+                    let offset = dx < 0 ? 1 : -1
+                    if let next = adjacentTab(offset: offset) {
+                        swipePreviewTitle = next.urlString.isEmpty ? next.displayTitle : (next.title.isEmpty ? next.host : next.title)
+                        swipePreviewIcon = "arrow.left.arrow.right"
+                    }
+                    if abs(dx) > 54 && !swipeArmed {
+                        swipeArmed = true
+                        UISelectionFeedbackGenerator().selectionChanged()
+                    } else if abs(dx) < 32 && swipeArmed {
+                        swipeArmed = false
+                    }
+                }
+                .onEnded { value in
+                    let dx = value.translation.width
+                    let dy = value.translation.height
+                    let predicted = value.predictedEndTranslation.width
+                    let metric = abs(predicted) > abs(dx) ? predicted : dx
+                    let horizontal = abs(dx) > abs(dy) * 1.3 || abs(predicted) > abs(dy) * 1.3
+                    if engine.tabs.count > 1, horizontal, abs(dx) > 50 || abs(predicted) > 120 {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        engine.selectAdjacentTab(offset: metric < 0 ? 1 : -1)
+                    }
+                    withAnimation(.spring(response: 0.45, dampingFraction: 0.78, blendDuration: 0.2)) {
+                        swipeDX = 0
+                        swipePreviewTitle = ""
+                        swipePreviewIcon = ""
+                        swipeArmed = false
+                    }
+                }
+        )
+    }
+
+    private func adjacentTab(offset: Int) -> BrowserTab? {
+        guard engine.tabs.count > 1, let index = engine.tabs.firstIndex(where: { $0.id == tab.id }) else { return nil }
+        let next = ((index + offset) % engine.tabs.count + engine.tabs.count) % engine.tabs.count
+        return engine.tabs[next]
     }
 
     private var backButton: some View {
         let enabled = tab.canGoBack && !tab.urlString.isEmpty
         return Button {
+            guard Date().timeIntervalSince(lastSwipeAt) > 0.35 else { return }
             engine.goBack()
         } label: {
             Image(systemName: "chevron.left")
@@ -297,7 +353,10 @@ struct BottomDock: View {
     }
 
     private func dockButton(systemName: String, enabled: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+        Button {
+            guard Date().timeIntervalSince(lastSwipeAt) > 0.35 else { return }
+            action()
+        } label: {
             Image(systemName: systemName)
                 .font(.system(size: 17, weight: .bold))
                 .foregroundColor(enabled ? theme.accent : theme.dim.opacity(0.35))
