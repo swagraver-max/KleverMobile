@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import AuthenticationServices
 
 // MARK: - Account providers for quick sign-in
 
@@ -47,7 +48,7 @@ private let accountProviders: [AccountProvider] = [
     AccountProvider(
         id: "apple",
         title: "Apple",
-        subtitle: "iCloud и App Store",
+        subtitle: "Через Apple ID на этом iPhone",
         url: "https://www.icloud.com/",
         brand: .apple,
         tintHex: 0xA2AAAD
@@ -62,6 +63,14 @@ struct OnboardingView: View {
     @State private var step: Int = 0
     @State private var logoVisible = false
     @State private var logoFloat = false
+    @StateObject private var appleAuth = AppleSignInCoordinator()
+    @AppStorage("kleverAppleUserID") private var appleUserID: String = ""
+    @AppStorage("kleverAppleName") private var appleName: String = ""
+    @AppStorage("kleverAppleEmail") private var appleEmail: String = ""
+    @State private var appleSignedIn = false
+    @State private var appleStatusText: String? = nil
+    @State private var appleErrorText = ""
+    @State private var showAppleError = false
 
     private let totalSteps = 5
 
@@ -97,6 +106,69 @@ struct OnboardingView: View {
             }
             withAnimation(.easeInOut(duration: 2.6).repeatForever(autoreverses: true)) {
                 logoFloat = true
+            }
+            restoreAppleSignIn()
+        }
+        .alert("Не удалось войти через Apple ID", isPresented: $showAppleError) {
+            Button("Повторить") {
+                startAppleSignIn()
+            }
+            Button("Открыть iCloud") {
+                finish(signingIn: "https://www.icloud.com/")
+            }
+            Button("Закрыть", role: .cancel) {}
+        } message: {
+            Text(appleErrorText)
+        }
+    }
+
+    // MARK: - Apple Sign in
+
+    private func appleLabel() -> String {
+        if !appleEmail.isEmpty { return appleEmail }
+        if !appleName.isEmpty { return appleName }
+        return ""
+    }
+
+    private func restoreAppleSignIn() {
+        guard !appleUserID.isEmpty else { return }
+        let label = appleLabel()
+        appleSignedIn = true
+        appleStatusText = label.isEmpty ? "Вы вошли через Apple ID" : "Вы вошли: \(label)"
+        appleAuth.refreshCredentialState(userID: appleUserID) { state in
+            if state == .revoked || state == .notFound {
+                appleUserID = ""
+                appleName = ""
+                appleEmail = ""
+                appleSignedIn = false
+                appleStatusText = nil
+            }
+        }
+    }
+
+    private func startAppleSignIn() {
+        if appleSignedIn {
+            go(3)
+            return
+        }
+        appleAuth.start { result in
+            switch result {
+            case .success(let account):
+                if !account.userID.isEmpty { appleUserID = account.userID }
+                if !account.name.isEmpty { appleName = account.name }
+                if !account.email.isEmpty { appleEmail = account.email }
+                appleSignedIn = true
+                let label = appleLabel()
+                appleStatusText = label.isEmpty ? "Вы вошли через Apple ID" : "Вы вошли: \(label)"
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+            case .failure(let error):
+                let authError = error as? ASAuthorizationError
+                if authError?.code == .canceled {
+                    return
+                }
+                appleErrorText = "Системный вход Apple ID не сработал: \(error.localizedDescription). В неподписанной сборке iOS может блокировать Sign in with Apple. Попробуйте ещё раз или откройте страницу iCloud."
+                showAppleError = true
+                UINotificationFeedbackGenerator().notificationOccurred(.error)
             }
         }
     }
@@ -433,7 +505,7 @@ struct OnboardingView: View {
         VStack(alignment: .leading, spacing: 14) {
             stepHeader(
                 title: "Войдите в аккаунты",
-                subtitle: "Откроется страница входа — пароли сохранятся в связке ключей. Можно пропустить и войти позже."
+                subtitle: "Для Google, Яндекса и Microsoft откроется страница входа. Apple войдёт через системный Apple ID на этом iPhone. Можно пропустить и войти позже."
             )
             VStack(spacing: 10) {
                 ForEach(accountProviders.indices, id: \.self) { index in
@@ -442,7 +514,15 @@ struct OnboardingView: View {
                         provider: provider,
                         theme: theme,
                         delay: Double(index) * 0.06,
-                        onSignIn: { finish(signingIn: provider.url) }
+                        signedIn: provider.brand == .apple && appleSignedIn,
+                        statusText: provider.brand == .apple ? appleStatusText : nil,
+                        onSignIn: {
+                            if provider.brand == .apple {
+                                startAppleSignIn()
+                            } else {
+                                finish(signingIn: provider.url)
+                            }
+                        }
                     )
                 }
             }
@@ -450,13 +530,13 @@ struct OnboardingView: View {
                 Image(systemName: "lock.shield.fill")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundColor(theme.accent)
-                Text("Вход идёт на официальных сайтах сервисов. Клевер не видит ваши пароли.")
+                Text("Google, Яндекс и Microsoft входят на официальных сайтах, Apple — через системный лист Apple ID. Клевер не видит ваши пароли.")
                     .font(.system(size: 11, weight: .medium, design: .rounded))
                     .foregroundColor(theme.dim)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding(.horizontal, 4)
-            Button("Позже") {
+            Button(appleSignedIn ? "Продолжить" : "Позже") {
                 go(3)
             }
             .buttonStyle(OnboardingSecondaryButtonStyle(theme: theme))
@@ -717,12 +797,22 @@ private struct AccountCard: View {
     let provider: AccountProvider
     let theme: KleverTheme
     let delay: Double
+    var signedIn: Bool = false
+    var statusText: String? = nil
     let onSignIn: () -> Void
     @State private var appeared = false
 
     var body: some View {
         HStack(spacing: 12) {
             brandBadge
+                .overlay(alignment: .bottomTrailing) {
+                    if signedIn {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 16, weight: .bold))
+                            .foregroundColor(Color(hex: 0x3CE39A))
+                            .transition(.scale.combined(with: .opacity))
+                    }
+                }
             VStack(alignment: .leading, spacing: 2) {
                 Text(provider.title)
                     .font(.system(size: 16, weight: .bold, design: .rounded))
@@ -732,6 +822,14 @@ private struct AccountCard: View {
                     .foregroundColor(theme.dim)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
+                if let statusText = statusText {
+                    Text(statusText)
+                        .font(.system(size: 11, weight: .semibold, design: .rounded))
+                        .foregroundColor(theme.accent)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                        .transition(.opacity.combined(with: .move(edge: .top)))
+                }
             }
             Spacer(minLength: 0)
             Button {
@@ -739,8 +837,8 @@ private struct AccountCard: View {
                 onSignIn()
             } label: {
                 HStack(spacing: 4) {
-                    Text("Войти")
-                    Image(systemName: "arrow.right")
+                    Text(signedIn ? "Далее" : "Войти")
+                    Image(systemName: signedIn ? "checkmark" : "arrow.right")
                         .font(.system(size: 11, weight: .bold))
                 }
                 .font(.system(size: 13, weight: .bold, design: .rounded))
@@ -783,6 +881,8 @@ private struct AccountCard: View {
         )
         .opacity(appeared ? 1 : 0)
         .offset(x: appeared ? 0 : 26)
+        .animation(.spring(response: 0.4, dampingFraction: 0.8), value: signedIn)
+        .animation(.spring(response: 0.4, dampingFraction: 0.8), value: statusText)
         .onAppear {
             withAnimation(.spring(response: 0.55, dampingFraction: 0.8).delay(delay)) {
                 appeared = true

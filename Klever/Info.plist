@@ -17,9 +17,9 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.1.0</string>
+	<string>1.1.1</string>
 	<key>CFBundleVersion</key>
-	<string>2</string>
+	<string>3</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UILaunchScreen</key>
@@ -37,6 +37,8 @@
 	<string>Микрофон используется для голосового поиска и звонков на сайтах.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Распознавание речи используется для голосового поиска по адресам и запросам.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Face ID используется для быстрого входа в аккаунт Apple.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Доступ к фото нужен для выбора своей картинки фона и загрузки изображений на сайты.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>

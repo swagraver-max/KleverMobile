@@ -20,8 +20,8 @@ targets:
       properties:
         CFBundleDisplayName: Клевер
         CFBundleName: Klever
-        CFBundleShortVersionString: "1.1.0"
-        CFBundleVersion: "2"
+        CFBundleShortVersionString: "1.1.1"
+        CFBundleVersion: "3"
         LSRequiresIPhoneOS: true
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
@@ -39,6 +39,7 @@ targets:
         NSCameraUsageDescription: Камера используется сайтами для видео и фото.
         NSMicrophoneUsageDescription: Микрофон используется для голосового поиска и звонков на сайтах.
         NSSpeechRecognitionUsageDescription: Распознавание речи используется для голосового поиска по адресам и запросам.
+        NSFaceIDUsageDescription: Face ID используется для быстрого входа в аккаунт Apple.
         NSPhotoLibraryUsageDescription: Доступ к фото нужен для выбора своей картинки фона и загрузки изображений на сайты.
         NSLocationWhenInUseUsageDescription: Геолокация используется сайтами по вашему запросу.
         UIFileSharingEnabled: true
@@ -48,6 +49,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.example.klever
+        CODE_SIGN_ENTITLEMENTS: Klever/Klever.entitlements
         CODE_SIGNING_ALLOWED: "NO"
         CODE_SIGNING_REQUIRED: "NO"
         CODE_SIGN_IDENTITY: ""
