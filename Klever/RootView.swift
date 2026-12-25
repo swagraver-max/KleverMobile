@@ -142,6 +142,8 @@ struct BottomDock: View {
     let tab: BrowserTab
     let onOpenAddress: () -> Void
     let onOpenTabs: () -> Void
+    @State private var touchPoint: UnitPoint?
+    @State private var dockSize: CGSize = .zero
 
     private var glass: LiquidGlassStyle {
         LiquidGlassStyle(
@@ -153,6 +155,16 @@ struct BottomDock: View {
     }
 
     var body: some View {
+        if #available(iOS 26.0, *), glass.enabled {
+            GlassEffectContainer(spacing: 6) {
+                dockContent
+            }
+        } else {
+            dockContent
+        }
+    }
+
+    private var dockContent: some View {
         HStack(spacing: 4) {
             dockButton(systemName: "chevron.left", enabled: tab.canGoBack && !tab.urlString.isEmpty) {
                 engine.goBack()
@@ -178,7 +190,7 @@ struct BottomDock: View {
                     .frame(height: 44)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(LiquidGlassPressStyle())
 
                 Button {
                     if tab.urlString.isEmpty {
@@ -193,7 +205,7 @@ struct BottomDock: View {
                         .frame(width: 38, height: 44)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(LiquidGlassPressStyle())
             }
             .kleverGlass(glass, cornerRadius: 22)
             .frame(maxWidth: .infinity)
@@ -207,7 +219,7 @@ struct BottomDock: View {
                     .frame(width: 44, height: 44)
                     .kleverGlass(glass, cornerRadius: 14)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(LiquidGlassPressStyle())
 
             Button(action: onOpenTabs) {
                 Text("\(engine.tabs.count)")
@@ -216,10 +228,32 @@ struct BottomDock: View {
                     .frame(width: 46, height: 44)
                     .kleverGlass(glass, cornerRadius: 14)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(LiquidGlassPressStyle())
         }
         .padding(6)
-        .kleverGlass(glass, cornerRadius: 30)
+        .background(
+            GeometryReader { geo in
+                Color.clear
+                    .onAppear { dockSize = geo.size }
+                    .onChange(of: geo.size) { newSize in dockSize = newSize }
+            }
+        )
+        .kleverGlass(glass, cornerRadius: 30, touchPoint: touchPoint)
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 0, coordinateSpace: .local)
+                .onChanged { value in
+                    guard dockSize.width > 0, dockSize.height > 0 else { return }
+                    touchPoint = UnitPoint(
+                        x: max(0, min(1, value.location.x / dockSize.width)),
+                        y: max(0, min(1, value.location.y / dockSize.height))
+                    )
+                }
+                .onEnded { _ in
+                    withAnimation(.spring(response: 0.45, dampingFraction: 0.72, blendDuration: 0.2)) {
+                        touchPoint = nil
+                    }
+                }
+        )
     }
 
     private func dockButton(systemName: String, enabled: Bool, action: @escaping () -> Void) -> some View {
@@ -230,7 +264,7 @@ struct BottomDock: View {
                 .frame(width: 34, height: 44)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(LiquidGlassPressStyle())
         .disabled(!enabled)
     }
 
