@@ -32,9 +32,35 @@ extension View {
             if #available(iOS 26.0, *) {
                 self.glassEffect(
                     .regular
-                        .tint(glass.theme.accent.opacity(0.08 + 0.22 * glass.intensity))
+                        .tint(glass.theme.accent.opacity(0.03 + 0.10 * glass.intensity))
                         .interactive(true),
                     in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .strokeBorder(
+                            AngularGradient(
+                                gradient: Gradient(colors: [
+                                    Color.white.opacity(0.92),
+                                    Color.white.opacity(0.18),
+                                    glass.theme.accent.opacity(0.65),
+                                    Color.white.opacity(0.12),
+                                    Color.white.opacity(0.72),
+                                    Color.white.opacity(0.92)
+                                ]),
+                                center: .center,
+                                angle: .degrees(-45)
+                            ),
+                            lineWidth: 1.6
+                        )
+                        .allowsHitTesting(false)
+                )
+                .shadow(color: .black.opacity(0.38), radius: 20, x: 0, y: 10)
+                .shadow(
+                    color: glass.theme.accent.opacity(0.14 + 0.30 * glass.glow),
+                    radius: 16 + 20 * glass.glow,
+                    x: 0,
+                    y: 6
                 )
             } else {
                 self.background(
@@ -86,17 +112,17 @@ struct LiquidGlassFallbackBackground: View {
                 .modifier(
                     LiquidGlassRefraction(
                         size: geo.size,
-                        strength: 0.6 + glass.intensity * 0.8
+                        strength: 0.8 + glass.intensity * 0.9
                     )
                 )
         }
         .compositingGroup()
-        .shadow(color: .black.opacity(0.38), radius: 18, x: 0, y: 10)
+        .shadow(color: .black.opacity(0.45), radius: 22, x: 0, y: 12)
         .shadow(
-            color: glass.theme.accent.opacity(0.10 + 0.25 * glass.glow),
-            radius: 14 + 18 * glass.glow,
+            color: glass.theme.accent.opacity(0.16 + 0.30 * glass.glow),
+            radius: 16 + 22 * glass.glow,
             x: 0,
-            y: 6
+            y: 8
         )
     }
 
@@ -108,9 +134,9 @@ struct LiquidGlassFallbackBackground: View {
             shape.fill(
                 LinearGradient(
                     colors: [
-                        Color.white.opacity(0.14 + 0.18 * glass.intensity),
-                        glass.theme.accent.opacity(0.05 + 0.10 * glass.intensity),
-                        Color.white.opacity(0.02)
+                        Color.white.opacity(0.08 + 0.10 * glass.intensity),
+                        glass.theme.accent.opacity(0.03 + 0.05 * glass.intensity),
+                        Color.white.opacity(0.01)
                     ],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
@@ -121,26 +147,39 @@ struct LiquidGlassFallbackBackground: View {
                 LinearGradient(
                     colors: [
                         Color.clear,
-                        glass.theme.accent.opacity(0.10 + 0.12 * glass.intensity),
-                        Color.white.opacity(0.10 + 0.12 * glass.intensity)
+                        glass.theme.accent.opacity(0.06 + 0.08 * glass.intensity),
+                        Color.white.opacity(0.06 + 0.08 * glass.intensity)
                     ],
                     startPoint: .center,
                     endPoint: .bottomTrailing
                 )
             )
 
+            shape.fill(
+                LinearGradient(
+                    colors: [
+                        Color.white.opacity(0.18 + 0.14 * glass.intensity),
+                        Color.white.opacity(0.02),
+                        Color.clear
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            )
+            .blur(radius: 0.6)
+
             if let touchPoint = touchPoint {
                 shape
                     .fill(
                         RadialGradient(
                             colors: [
-                                Color.white.opacity(0.55 + 0.25 * glass.intensity),
-                                glass.theme.accent.opacity(0.22),
+                                Color.white.opacity(0.65 + 0.25 * glass.intensity),
+                                glass.theme.accent.opacity(0.28),
                                 Color.clear
                             ],
                             center: touchPoint,
                             startRadius: 0,
-                            endRadius: 110
+                            endRadius: 120
                         )
                     )
                     .blendMode(.plusLighter)
@@ -150,35 +189,36 @@ struct LiquidGlassFallbackBackground: View {
                 .strokeBorder(
                     AngularGradient(
                         gradient: Gradient(colors: [
-                            Color.white.opacity(0.85 + 0.10 * glass.intensity),
-                            Color.white.opacity(0.16),
-                            glass.theme.accent.opacity(0.55),
-                            Color.white.opacity(0.10),
-                            Color.white.opacity(0.65),
-                            Color.white.opacity(0.85 + 0.10 * glass.intensity)
+                            Color.white.opacity(0.92 + 0.08 * glass.intensity),
+                            Color.white.opacity(0.22),
+                            glass.theme.accent.opacity(0.70),
+                            Color.white.opacity(0.14),
+                            Color.white.opacity(0.72),
+                            Color.white.opacity(0.92 + 0.08 * glass.intensity)
                         ]),
                         center: .center,
                         angle: .degrees(-45)
                     ),
-                    lineWidth: 1.4
+                    lineWidth: 2.0
                 )
                 .padding(0.5)
+                .shadow(color: Color.white.opacity(0.35), radius: 2, x: 0, y: 0)
 
             shape
                 .strokeBorder(
                     LinearGradient(
                         colors: [
-                            Color.white.opacity(0.55 + 0.25 * glass.intensity),
+                            Color.white.opacity(0.70 + 0.25 * glass.intensity),
                             Color.white.opacity(0.0),
                             Color.white.opacity(0.0),
-                            Color.white.opacity(0.18)
+                            Color.white.opacity(0.22)
                         ],
                         startPoint: .top,
                         endPoint: .bottom
                     ),
-                    lineWidth: 0.8
+                    lineWidth: 1.0
                 )
-                .padding(1.6)
+                .padding(1.8)
                 .blur(radius: 0.4)
         }
     }
@@ -195,7 +235,7 @@ private struct LiquidGlassRefraction: ViewModifier {
                     .float2(Float(size.width), Float(size.height)),
                     .float(Float(strength))
                 ),
-                maxSampleOffset: CGSize(width: 20, height: 20)
+                maxSampleOffset: CGSize(width: 32, height: 32)
             )
         } else {
             content

@@ -10,17 +10,18 @@ using namespace metal;
 
     // Approximate proximity to the glass edge
     float2 a = abs(p);
-    float edge = smoothstep(0.62, 1.0, max(a.x, a.y));
+    float edge = smoothstep(0.55, 1.0, max(a.x, a.y));
 
     float2 dir = normalize(p + float2(0.0001, 0.0001));
-    float2 offset = dir * (edge * edge) * strength * 12.0;
+    float2 offset = dir * (edge * edge) * strength * 16.0;
 
     half4 base = layer.sample(position);
-    half r = layer.sample(position + offset * 1.08).r;
+    half r = layer.sample(position + offset * 1.14).r;
     half g = layer.sample(position + offset).g;
-    half b = layer.sample(position + offset * 0.92).b;
+    half b = layer.sample(position + offset * 0.86).b;
 
-    half3 col = half3(r, g, b) + half3(edge * 0.08);
-    col = mix(base.rgb, col, half(0.82));
+    float rim = pow(edge, 3.0);
+    half3 col = half3(r, g, b) + half3(edge * 0.10 + rim * 0.20);
+    col = mix(base.rgb, col, half(0.88));
     return half4(col, base.a);
 }
