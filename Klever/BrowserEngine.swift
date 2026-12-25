@@ -312,7 +312,7 @@ final class BrowserEngine: NSObject, ObservableObject {
         return webView.backForwardList.backList.reversed().map { item in
             BackHistoryEntry(
                 title: item.title ?? "",
-                url: item.url?.absoluteString ?? "",
+                url: item.url.absoluteString,
                 item: item
             )
         }
