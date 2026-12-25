@@ -28,6 +28,7 @@ extension View {
     @ViewBuilder
     func kleverGlass(_ glass: LiquidGlassStyle, cornerRadius: CGFloat, touchPoint: UnitPoint? = nil) -> some View {
         if glass.enabled {
+            #if compiler(>=6.2)
             if #available(iOS 26.0, *) {
                 self.glassEffect(
                     .regular
@@ -44,6 +45,15 @@ extension View {
                     )
                 )
             }
+            #else
+            self.background(
+                LiquidGlassFallbackBackground(
+                    glass: glass,
+                    cornerRadius: cornerRadius,
+                    touchPoint: touchPoint
+                )
+            )
+            #endif
         } else {
             self.background(
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)

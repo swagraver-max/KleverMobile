@@ -155,6 +155,7 @@ struct BottomDock: View {
     }
 
     var body: some View {
+        #if compiler(>=6.2)
         if #available(iOS 26.0, *), glass.enabled {
             GlassEffectContainer(spacing: 6) {
                 dockContent
@@ -162,6 +163,9 @@ struct BottomDock: View {
         } else {
             dockContent
         }
+        #else
+        dockContent
+        #endif
     }
 
     private var dockContent: some View {
