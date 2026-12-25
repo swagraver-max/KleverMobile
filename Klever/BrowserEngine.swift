@@ -417,8 +417,15 @@ final class BrowserEngine: NSObject, ObservableObject {
         refreshUserScripts()
     }
 
-    func completeOnboarding() {
+    func completeOnboarding(signingIn urlString: String? = nil) {
         settings.hasCompletedOnboarding = true
+        if let urlString = urlString, !urlString.isEmpty, let url = URL(string: urlString) {
+            if let tab = activeTab, tab.urlString.isEmpty {
+                navigate(tabID: tab.id, to: url.absoluteString)
+            } else {
+                newTab(url: url.absoluteString)
+            }
+        }
         persist()
     }
 

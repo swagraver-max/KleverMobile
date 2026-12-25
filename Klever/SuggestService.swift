@@ -66,8 +66,10 @@ final class SuggestService: ObservableObject {
             return URL(string: "https://suggestqueries.google.com/complete/search?client=chrome&hl=ru&gl=ru&ie=utf-8&oe=utf-8&q=\(q)")
         case .yandex:
             return URL(string: "https://suggest.yandex.ru/suggest-ff.cgi?part=\(q)&uil=ru&v=4&sn=10")
-        case .ddg:
+        case .ddg, .brave, .ecosia:
             return URL(string: "https://duckduckgo.com/ac/?q=\(q)")
+        case .bing:
+            return URL(string: "https://api.bing.com/osjson.aspx?query=\(q)")
         }
     }
 
@@ -75,7 +77,7 @@ final class SuggestService: ObservableObject {
         guard let json = try? JSONSerialization.jsonObject(with: data) else { return nil }
         var raw: [String] = []
         switch engine {
-        case .google:
+        case .google, .bing:
             if let arr = json as? [Any], arr.count > 1, let list = arr[1] as? [Any] {
                 raw = list.compactMap { $0 as? String }
             }
@@ -89,7 +91,7 @@ final class SuggestService: ObservableObject {
                     }
                 }
             }
-        case .ddg:
+        case .ddg, .brave, .ecosia:
             if let arr = json as? [Any] {
                 for el in arr {
                     if let s = el as? String {

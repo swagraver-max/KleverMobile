@@ -4,6 +4,9 @@ enum SearchEngine: String, CaseIterable, Codable, Identifiable {
     case google
     case yandex
     case ddg
+    case bing
+    case brave
+    case ecosia
 
     var id: String { rawValue }
 
@@ -12,6 +15,9 @@ enum SearchEngine: String, CaseIterable, Codable, Identifiable {
         case .google: return "Google"
         case .yandex: return "Яндекс"
         case .ddg: return "DuckDuckGo"
+        case .bing: return "Bing"
+        case .brave: return "Brave"
+        case .ecosia: return "Ecosia"
         }
     }
 
@@ -20,6 +26,9 @@ enum SearchEngine: String, CaseIterable, Codable, Identifiable {
         case .google: return "G"
         case .yandex: return "Я"
         case .ddg: return "D"
+        case .bing: return "B"
+        case .brave: return "Br"
+        case .ecosia: return "E"
         }
     }
 
@@ -31,6 +40,9 @@ enum SearchEngine: String, CaseIterable, Codable, Identifiable {
         case .google: return URL(string: "https://www.google.com/search?q=\(q)")
         case .yandex: return URL(string: "https://yandex.ru/search/?text=\(q)")
         case .ddg: return URL(string: "https://duckduckgo.com/?q=\(q)")
+        case .bing: return URL(string: "https://www.bing.com/search?q=\(q)")
+        case .brave: return URL(string: "https://search.brave.com/search?q=\(q)")
+        case .ecosia: return URL(string: "https://www.ecosia.org/search?q=\(q)")
         }
     }
 }

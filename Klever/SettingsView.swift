@@ -557,7 +557,7 @@ struct SettingsView: View {
                     }
                     updateStatus = tag.isEmpty ? "Доступна новая версия" : "Последний релиз: \(tag)"
                 } else {
-                    updateStatus = "Релизов на GitHub пока нет (текущая версия 1.0.0 beta)"
+                    updateStatus = "Релизов на GitHub пока нет (текущая версия 1.1.0)"
                 }
             }
         }.resume()
@@ -946,7 +946,7 @@ struct SettingsView: View {
                     Text("Клевер для iPhone")
                         .font(.system(size: 16, weight: .bold, design: .rounded))
                         .foregroundColor(theme.text)
-                    Text("Версия 1.0.0 beta • iOS 16+")
+                    Text("Версия 1.1.0 • iOS 16+")
                         .font(.system(size: 12, weight: .medium, design: .rounded))
                         .foregroundColor(theme.dim)
                         .onTapGesture {

@@ -82,7 +82,7 @@ struct RootView: View {
 
             if !engine.settings.hasCompletedOnboarding {
                 OnboardingView(theme: theme)
-                    .transition(.opacity)
+                    .transition(.asymmetric(insertion: .opacity, removal: .scale(scale: 1.04).combined(with: .opacity)))
                     .zIndex(20)
             }
         }
@@ -90,7 +90,7 @@ struct RootView: View {
         .preferredColorScheme(.dark)
         .animation(.easeInOut(duration: 0.2), value: screen)
         .animation(.easeInOut(duration: 0.25), value: engine.settings.desktopLayout)
-        .animation(.easeInOut(duration: 0.25), value: engine.settings.hasCompletedOnboarding)
+        .animation(.spring(response: 0.6, dampingFraction: 0.85), value: engine.settings.hasCompletedOnboarding)
         .onAppear {
             OrientationController.update(desktop: engine.settings.desktopLayout, rotate: engine.settings.desktopLayout)
         }
