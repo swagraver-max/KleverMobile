@@ -50,6 +50,10 @@ struct RootView: View {
                         .padding(.top, 2)
                         .padding(.bottom, 4)
                     }
+                    .offset(y: engine.dockCollapsed ? 150 : 0)
+                    .opacity(engine.dockCollapsed ? 0 : 1)
+                    .allowsHitTesting(!engine.dockCollapsed)
+                    .animation(.spring(response: 0.45, dampingFraction: 0.85), value: engine.dockCollapsed)
                 }
                 .overlay(alignment: .top) {
                     if tab.isLoading && !tab.urlString.isEmpty {
@@ -59,6 +63,17 @@ struct RootView: View {
                             .frame(height: 2)
                     }
                 }
+            }
+
+            if engine.isFindBarVisible {
+                VStack {
+                    FindBarView(theme: theme)
+                        .padding(.horizontal, 14)
+                        .padding(.top, 8)
+                    Spacer(minLength: 0)
+                }
+                .zIndex(4)
+                .transition(.move(edge: .top).combined(with: .opacity))
             }
 
             if let screen = screen {
@@ -90,6 +105,7 @@ struct RootView: View {
         .animation(.easeInOut(duration: 0.2), value: screen)
         .animation(.easeInOut(duration: 0.25), value: engine.settings.desktopLayout)
         .animation(.spring(response: 0.6, dampingFraction: 0.85), value: engine.settings.hasCompletedOnboarding)
+        .animation(.spring(response: 0.4, dampingFraction: 0.85), value: engine.isFindBarVisible)
         .onAppear {
             OrientationController.update(desktop: engine.settings.desktopLayout, rotate: engine.settings.desktopLayout)
         }
@@ -169,9 +185,7 @@ struct BottomDock: View {
 
     private var dockContent: some View {
         HStack(spacing: 4) {
-            dockButton(systemName: "chevron.left", enabled: tab.canGoBack && !tab.urlString.isEmpty) {
-                engine.goBack()
-            }
+            backButton
             dockButton(systemName: "chevron.right", enabled: tab.canGoForward && !tab.urlString.isEmpty) {
                 engine.goForward()
             }
@@ -240,12 +254,46 @@ struct BottomDock: View {
                         y: max(0, min(1, value.location.y / dockSize.height))
                     )
                 }
-                .onEnded { _ in
+                .onEnded { value in
+                    let dx = value.translation.width
+                    let dy = value.translation.height
+                    if abs(dx) > 50 && abs(dx) > abs(dy) * 1.4 {
+                        engine.selectAdjacentTab(offset: dx < 0 ? 1 : -1)
+                    }
                     withAnimation(.spring(response: 0.45, dampingFraction: 0.72, blendDuration: 0.2)) {
                         touchPoint = nil
                     }
                 }
         )
+    }
+
+    private var backButton: some View {
+        let enabled = tab.canGoBack && !tab.urlString.isEmpty
+        return Button {
+            engine.goBack()
+        } label: {
+            Image(systemName: "chevron.left")
+                .font(.system(size: 17, weight: .bold))
+                .foregroundColor(enabled ? theme.accent : theme.dim.opacity(0.35))
+                .frame(width: 34, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(LiquidGlassPressStyle())
+        .disabled(!enabled)
+        .contextMenu {
+            let entries = engine.backHistoryEntries()
+            if entries.isEmpty {
+                Text("История назад пуста")
+            } else {
+                ForEach(entries) { entry in
+                    Button {
+                        engine.goBack(to: entry)
+                    } label: {
+                        Text(entry.title.isEmpty ? entry.url : entry.title)
+                    }
+                }
+            }
+        }
     }
 
     private func dockButton(systemName: String, enabled: Bool, action: @escaping () -> Void) -> some View {

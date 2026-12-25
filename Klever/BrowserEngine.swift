@@ -3,6 +3,13 @@ import WebKit
 import UIKit
 import Combine
 
+struct BackHistoryEntry: Identifiable {
+    let id = UUID()
+    let title: String
+    let url: String
+    fileprivate let item: WKBackForwardListItem
+}
+
 final class BrowserEngine: NSObject, ObservableObject {
     @Published var tabs: [BrowserTab] = []
     @Published var activeTabID: UUID = UUID()
@@ -16,10 +23,18 @@ final class BrowserEngine: NSObject, ObservableObject {
     private var webViews: [UUID: WKWebView] = [:]
     private var observations: [UUID: [NSKeyValueObservation]] = [:]
     private var downloadDestinations: [ObjectIdentifier: URL] = [:]
+    private var downloadSources: [ObjectIdentifier: String] = [:]
     private var tabLastActive: [UUID: Date] = [:]
+    private var lastContentOffset: [UUID: CGFloat] = [:]
     private var sleepTimer: Timer?
     private let stateURL: URL
     private let downloadsDir: URL
+    private let privateStore = WKWebsiteDataStore.nonPersistent()
+
+    @Published var dockCollapsed = false
+    @Published var recentlyClosed: [ClosedTab] = []
+    @Published var isFindBarVisible = false
+    @Published var findStatus = ""
 
     var activeTab: BrowserTab? {
         tabs.first(where: { $0.id == activeTabID }) ?? tabs.first
@@ -65,6 +80,7 @@ final class BrowserEngine: NSObject, ObservableObject {
             restoredTabs[index].canGoBack = false
             restoredTabs[index].canGoForward = false
         }
+        restoredTabs.removeAll(where: { $0.isPrivate })
         tabs = restoredTabs
         if let id = state.activeTabID, restoredTabs.contains(where: { $0.id == id }) {
             activeTabID = id
@@ -78,9 +94,11 @@ final class BrowserEngine: NSObject, ObservableObject {
     }
 
     func persist() {
+        let storedTabs = tabs.filter { !$0.isPrivate }
+        let storedActiveID: UUID? = storedTabs.contains(where: { $0.id == activeTabID }) ? activeTabID : storedTabs.first?.id
         let state = PersistedState(
-            tabs: tabs,
-            activeTabID: activeTabID,
+            tabs: storedTabs,
+            activeTabID: storedActiveID,
             history: history,
             bookmarks: bookmarks,
             downloads: downloads,
@@ -93,11 +111,15 @@ final class BrowserEngine: NSObject, ObservableObject {
     // MARK: - Tabs
 
     @discardableResult
-    func newTab(url: String? = nil, activate: Bool = true) -> UUID {
-        let tab = BrowserTab(urlString: url ?? "")
+    func newTab(url: String? = nil, activate: Bool = true, isPrivate: Bool = false) -> UUID {
+        var tab = BrowserTab(urlString: url ?? "")
+        tab.isPrivate = isPrivate
         tabs.append(tab)
         tabLastActive[tab.id] = Date()
-        if activate { activeTabID = tab.id }
+        if activate {
+            activeTabID = tab.id
+            dockCollapsed = false
+        }
         persist()
         return tab.id
     }
@@ -109,6 +131,7 @@ final class BrowserEngine: NSObject, ObservableObject {
         }
         activeTabID = id
         tabLastActive[id] = Date()
+        dockCollapsed = false
         persist()
     }
 
@@ -123,7 +146,19 @@ final class BrowserEngine: NSObject, ObservableObject {
         }
         webViews.removeValue(forKey: id)
         tabLastActive.removeValue(forKey: id)
+        lastContentOffset.removeValue(forKey: id)
         guard let index = tabs.firstIndex(where: { $0.id == id }) else { return }
+        let closing = tabs[index]
+        if !closing.urlString.isEmpty {
+            recentlyClosed.removeAll(where: { $0.url == closing.urlString })
+            recentlyClosed.insert(
+                ClosedTab(title: closing.displayTitle, url: closing.urlString, isPrivate: closing.isPrivate),
+                at: 0
+            )
+            if recentlyClosed.count > 12 {
+                recentlyClosed.removeLast(recentlyClosed.count - 12)
+            }
+        }
         tabs.remove(at: index)
         if tabs.isEmpty {
             let tab = BrowserTab()
@@ -152,6 +187,24 @@ final class BrowserEngine: NSObject, ObservableObject {
         activeTabID = tab.id
         tabLastActive[tab.id] = Date()
         persist()
+    }
+
+    func closePrivateTabs() {
+        let ids = tabs.filter { $0.isPrivate }.map { $0.id }
+        for id in ids {
+            closeTab(id)
+        }
+    }
+
+    func reopenClosedTab(_ entry: ClosedTab) {
+        recentlyClosed.removeAll(where: { $0.id == entry.id })
+        newTab(url: entry.url, activate: true, isPrivate: entry.isPrivate)
+    }
+
+    func selectAdjacentTab(offset: Int) {
+        guard tabs.count > 1, let index = tabs.firstIndex(where: { $0.id == activeTabID }) else { return }
+        let next = ((index + offset) % tabs.count + tabs.count) % tabs.count
+        selectTab(tabs[next].id)
     }
 
     // MARK: - Navigation
@@ -188,6 +241,7 @@ final class BrowserEngine: NSObject, ObservableObject {
 
     func navigate(tabID: UUID, to input: String) {
         guard let url = resolveURL(input) else { return }
+        dockCollapsed = false
         updateTab(tabID) { tab in
             tab.urlString = url.absoluteString
             tab.title = ""
@@ -222,8 +276,56 @@ final class BrowserEngine: NSObject, ObservableObject {
         }
     }
 
+    func showFindBar() {
+        isFindBarVisible = true
+        findStatus = ""
+    }
+
+    func hideFindBar() {
+        isFindBarVisible = false
+        findStatus = ""
+        if let id = activeTab?.id, let webView = webViews[id] {
+            webView.find("", configuration: WKFindConfiguration()) { _ in }
+        }
+    }
+
+    func findOnPage(_ text: String, backwards: Bool) {
+        guard let id = activeTab?.id, let webView = webViews[id] else { return }
+        if text.isEmpty {
+            findStatus = ""
+            webView.find("", configuration: WKFindConfiguration()) { _ in }
+            return
+        }
+        let configuration = WKFindConfiguration()
+        configuration.backwards = backwards
+        configuration.caseSensitive = false
+        configuration.wraps = true
+        webView.find(text, configuration: configuration) { [weak self] result in
+            DispatchQueue.main.async {
+                self?.findStatus = result.matchFound ? "Найдено" : "Не найдено"
+            }
+        }
+    }
+
+    func backHistoryEntries() -> [BackHistoryEntry] {
+        guard let id = activeTab?.id, let webView = webViews[id] else { return [] }
+        return webView.backForwardList.backList.reversed().map { item in
+            BackHistoryEntry(
+                title: item.title ?? "",
+                url: item.url?.absoluteString ?? "",
+                item: item
+            )
+        }
+    }
+
+    func goBack(to entry: BackHistoryEntry) {
+        guard let id = activeTab?.id, let webView = webViews[id] else { return }
+        _ = webView.go(to: entry.item)
+    }
+
     func showStartPage() {
         guard let id = activeTab?.id else { return }
+        dockCollapsed = false
         updateTab(id) { tab in
             tab.urlString = ""
             tab.title = ""
@@ -241,10 +343,20 @@ final class BrowserEngine: NSObject, ObservableObject {
 
     // MARK: - Web views
 
+    @objc private func handlePullToRefresh(_ sender: UIRefreshControl) {
+        if let webView = webViews.first(where: { $0.value.scrollView.refreshControl === sender })?.value {
+            webView.reload()
+        } else {
+            sender.endRefreshing()
+        }
+    }
+
     func webView(for id: UUID) -> WKWebView {
         if let existing = webViews[id] { return existing }
 
+        let tab = tabs.first(where: { $0.id == id })
         let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = (tab?.isPrivate == true) ? privateStore : WKWebsiteDataStore.default()
         configuration.allowsInlineMediaPlayback = true
         configuration.mediaTypesRequiringUserActionForPlayback = []
         configuration.defaultWebpagePreferences.allowsContentJavaScript = true
@@ -262,6 +374,9 @@ final class BrowserEngine: NSObject, ObservableObject {
         webView.allowsBackForwardNavigationGestures = true
         webView.allowsLinkPreview = true
         webView.scrollView.contentInsetAdjustmentBehavior = .never
+        let refreshControl = UIRefreshControl()
+        refreshControl.addTarget(self, action: #selector(handlePullToRefresh(_:)), for: .valueChanged)
+        webView.scrollView.refreshControl = refreshControl
         webView.backgroundColor = .white
         webView.isOpaque = true
         webView.overrideUserInterfaceStyle = settings.darkSites ? .dark : .light
@@ -270,7 +385,7 @@ final class BrowserEngine: NSObject, ObservableObject {
         webViews[id] = webView
         observe(webView, id: id)
 
-        if let tab = tabs.first(where: { $0.id == id }), !tab.urlString.isEmpty, let url = URL(string: tab.urlString) {
+        if let tab = tab, !tab.urlString.isEmpty, let url = URL(string: tab.urlString) {
             webView.load(URLRequest(url: url))
         } else {
             webView.load(URLRequest(url: URL(string: "about:blank")!))
@@ -317,6 +432,23 @@ final class BrowserEngine: NSObject, ObservableObject {
             let value = view.isLoading
             DispatchQueue.main.async {
                 self?.updateTab(id) { $0.isLoading = value }
+                if !value {
+                    view.scrollView.refreshControl?.endRefreshing()
+                }
+            }
+        })
+        list.append(webView.scrollView.observe(\.contentOffset, options: [.new]) { [weak self] scrollView, _ in
+            let y = scrollView.contentOffset.y
+            DispatchQueue.main.async {
+                guard let self = self, self.activeTabID == id else { return }
+                let previous = self.lastContentOffset[id] ?? y
+                self.lastContentOffset[id] = y
+                let delta = y - previous
+                if delta > 3, y > 24 {
+                    if !self.dockCollapsed { self.dockCollapsed = true }
+                } else if delta < -3 {
+                    if self.dockCollapsed { self.dockCollapsed = false }
+                }
             }
         })
 
@@ -795,7 +927,9 @@ extension BrowserEngine: WKNavigationDelegate {
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse, decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
-        if !navigationResponse.canShowMIMEType {
+        let suggested = navigationResponse.response.suggestedFilename?.lowercased() ?? ""
+        let pathExt = (navigationResponse.response.url?.pathExtension ?? "").lowercased()
+        if !navigationResponse.canShowMIMEType || suggested.hasSuffix(".ipa") || pathExt == "ipa" {
             decisionHandler(.download)
         } else {
             decisionHandler(.allow)
@@ -917,9 +1051,11 @@ extension BrowserEngine: WKDownloadDelegate {
             counter += 1
         }
         downloadDestinations[ObjectIdentifier(download)] = destination
+        let sourceURL = response.url?.absoluteString
+        downloadSources[ObjectIdentifier(download)] = sourceURL
         DispatchQueue.main.async {
             self.downloads.insert(
-                DownloadItem(filename: destination.lastPathComponent, path: destination.path, date: Date(), size: 0),
+                DownloadItem(filename: destination.lastPathComponent, path: destination.path, date: Date(), size: 0, sourceURL: sourceURL),
                 at: 0
             )
             self.persist()
@@ -939,6 +1075,7 @@ extension BrowserEngine: WKDownloadDelegate {
             self.persist()
         }
         downloadDestinations.removeValue(forKey: key)
+        downloadSources.removeValue(forKey: key)
     }
 
     func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
@@ -950,6 +1087,7 @@ extension BrowserEngine: WKDownloadDelegate {
             }
         }
         downloadDestinations.removeValue(forKey: key)
+        downloadSources.removeValue(forKey: key)
     }
 }
 

@@ -218,8 +218,19 @@ struct BrowserTab: Identifiable, Codable, Equatable {
     var displayTitle: String {
         if !title.isEmpty { return title }
         if !urlString.isEmpty { return host.isEmpty ? urlString : host }
-        return "Новая вкладка"
+        return tabTitleFallback
     }
+
+    private var tabTitleFallback: String {
+        isPrivate ? "Приватная вкладка" : "Новая вкладка"
+    }
+}
+
+struct ClosedTab: Identifiable, Equatable {
+    let id = UUID()
+    let title: String
+    let url: String
+    let isPrivate: Bool
 }
 
 struct HistoryEntry: Identifiable, Codable, Equatable {
@@ -256,6 +267,7 @@ struct DownloadItem: Identifiable, Codable, Equatable {
     var path: String
     var date: Date
     var size: Int64 = 0
+    var sourceURL: String? = nil
 
     var sizeText: String {
         if size <= 0 { return "размер неизвестен" }

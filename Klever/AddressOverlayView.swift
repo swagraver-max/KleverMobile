@@ -99,6 +99,7 @@ struct AddressOverlayView: View {
                             bookmarkActionRow(tab: tab)
                             shareActionRow(tab: tab)
                             startPageActionRow(tab: tab)
+                            findOnPageActionRow(tab: tab)
                             zoomRow()
                         } else {
                             searchRow(tab: tab)
@@ -325,6 +326,19 @@ struct AddressOverlayView: View {
                 }
                 .buttonStyle(.plain)
             }
+        }
+    }
+
+    @ViewBuilder
+    private func findOnPageActionRow(tab: BrowserTab?) -> some View {
+        if let tab = tab, !tab.urlString.isEmpty {
+            Button {
+                close()
+                engine.showFindBar()
+            } label: {
+                actionRow(icon: "doc.text.magnifyingglass", title: "Найти на странице", subtitle: tab.host)
+            }
+            .buttonStyle(.plain)
         }
     }
 

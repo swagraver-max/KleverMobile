@@ -345,50 +345,140 @@ struct LibraryView: View {
     }
 
     private func downloadRow(_ item: DownloadItem) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: "doc.fill")
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundColor(theme.accent)
-                .frame(width: 36, height: 36)
-                .background(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(theme.accent.opacity(0.14))
-                )
-            VStack(alignment: .leading, spacing: 2) {
-                Text(item.filename)
-                    .font(.system(size: 14, weight: .semibold, design: .rounded))
-                    .foregroundColor(theme.text)
-                    .lineLimit(1)
-                Text("\(item.sizeText) • \(item.date.formatted(date: .numeric, time: .shortened))")
-                    .font(.system(size: 12, weight: .medium, design: .rounded))
-                    .foregroundColor(theme.dim)
-                    .lineLimit(1)
-            }
-            Spacer(minLength: 0)
-            if FileManager.default.fileExists(atPath: item.path) {
-                ShareLink(item: URL(fileURLWithPath: item.path)) {
-                    Image(systemName: "square.and.arrow.up")
+        let kind = KleverFileKind.detect(item.path)
+        let exists = FileManager.default.fileExists(atPath: item.path)
+        let fileURL = URL(fileURLWithPath: item.path)
+        let tint = kind.color(accent: theme.accent)
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                Image(systemName: kind.systemImage)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundColor(tint)
+                    .frame(width: 36, height: 36)
+                    .background(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(tint.opacity(0.14))
+                    )
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.filename)
+                        .font(.system(size: 14, weight: .semibold, design: .rounded))
+                        .foregroundColor(theme.text)
+                        .lineLimit(1)
+                    Text("\(kind.label) • \(item.sizeText)")
+                        .font(.system(size: 12, weight: .medium, design: .rounded))
+                        .foregroundColor(theme.dim)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                if exists {
+                    ShareLink(item: fileURL) {
+                        Image(systemName: "square.and.arrow.up")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundColor(theme.accent)
+                            .frame(width: 32, height: 32)
+                            .background(Circle().fill(theme.accent.opacity(0.14)))
+                    }
+                    .buttonStyle(.plain)
+                }
+                Button {
+                    engine.removeDownload(item)
+                } label: {
+                    Image(systemName: "trash")
                         .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(theme.accent)
+                        .foregroundColor(theme.dim)
                         .frame(width: 32, height: 32)
-                        .background(Circle().fill(theme.accent.opacity(0.14)))
+                        .background(Circle().fill(theme.background.opacity(0.6)))
                 }
                 .buttonStyle(.plain)
             }
-            Button {
-                engine.removeDownload(item)
-            } label: {
-                Image(systemName: "trash")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundColor(theme.dim)
-                    .frame(width: 32, height: 32)
-                    .background(Circle().fill(theme.background.opacity(0.6)))
+            if let hint = kind.hint {
+                HStack(alignment: .top, spacing: 7) {
+                    Image(systemName: kind == .ipa ? "checkmark.seal.fill" : "info.circle.fill")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(tint)
+                    Text(hint)
+                        .font(.system(size: 11, weight: .medium, design: .rounded))
+                        .foregroundColor(theme.dim)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(tint.opacity(0.10))
+                )
             }
-            .buttonStyle(.plain)
+            if kind == .ipa && exists {
+                ShareLink(item: fileURL) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "square.and.arrow.up")
+                        Text("Установить через сайдлоадер")
+                    }
+                    .font(.system(size: 13, weight: .bold, design: .rounded))
+                    .foregroundColor(theme.ink)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 38)
+                    .background(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(theme.accent)
+                    )
+                }
+                .buttonStyle(.plain)
+                sideloaderRow(item)
+            }
+            if kind == .ipa && !exists {
+                Text("Файл удалён с устройства — скачайте его заново.")
+                    .font(.system(size: 11, weight: .medium, design: .rounded))
+                    .foregroundColor(Color(hex: 0xFFB86B))
+            }
         }
-        .padding(.horizontal, 12)
-        .frame(height: 60)
+        .padding(12)
         .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(theme.card.opacity(0.9)))
+    }
+
+    @ViewBuilder
+    private func sideloaderRow(_ item: DownloadItem) -> some View {
+        if let source = item.sourceURL,
+           source.lowercased().hasPrefix("https://"),
+           let encoded = source.addingPercentEncoding(withAllowedCharacters: .alphanumerics) {
+            let sideStore = URL(string: "sidestore://install?url=\(encoded)")
+            let altStore = URL(string: "altstore://install?url=\(encoded)")
+            let hasSideStore = sideStore.map { UIApplication.shared.canOpenURL($0) } ?? false
+            let hasAltStore = altStore.map { UIApplication.shared.canOpenURL($0) } ?? false
+            if hasSideStore || hasAltStore {
+                HStack(spacing: 8) {
+                    if hasSideStore, let url = sideStore {
+                        Button {
+                            UIApplication.shared.open(url)
+                        } label: {
+                            sideloaderChip("Установить через SideStore")
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    if hasAltStore, let url = altStore {
+                        Button {
+                            UIApplication.shared.open(url)
+                        } label: {
+                            sideloaderChip("AltStore")
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+    }
+
+    private func sideloaderChip(_ title: String) -> some View {
+        Text(title)
+            .font(.system(size: 12, weight: .bold, design: .rounded))
+            .foregroundColor(theme.accent)
+            .padding(.horizontal, 10)
+            .frame(maxWidth: .infinity)
+            .frame(height: 34)
+            .background(
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .fill(theme.accent.opacity(0.14))
+            )
     }
 
     private func rowCard(icon: String, title: String, subtitle: String, onOpen: @escaping () -> Void, onDelete: @escaping () -> Void) -> some View {
